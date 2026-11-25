@@ -1363,3 +1363,106 @@ html.dlg-open{overflow:hidden}
 /* v4: booking box never wider than a 320px screen */
 .book-l,.book-card>*{min-width:0}
 @media (max-width:760px){.book-card{grid-template-columns:minmax(0,1fr)}}
+
+/* ===== v5 mobile UX pass ===== */
+html{overflow-x:hidden}
+body{position:relative;overflow-x:clip}
+/* swipe cues */
+.hs-wrap{position:relative;min-width:0}
+.hs-el{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 72px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 72px),transparent)}
+.hs-el:not(.hs-start){-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 72px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 72px),transparent)}
+.hs-el.hs-end:not(.hs-start){-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px);mask-image:linear-gradient(90deg,transparent,#000 36px)}
+.hs-el.hs-end.hs-start{-webkit-mask-image:none;mask-image:none}
+.hs-more{position:absolute;right:0;top:50%;z-index:2;display:grid;place-items:center;width:36px;height:36px;margin-top:-18px;border-radius:50%;border:1px solid rgba(14,14,15,.1);background:#fff;color:var(--carbon);box-shadow:0 6px 18px rgba(14,14,15,.18);cursor:pointer;transition:opacity .3s var(--ease),transform .3s var(--ease)}
+.hs-more::before{content:"";position:absolute;inset:-4px}
+.hs-more svg{width:16px;height:16px}
+.hs-wrap:has(.hs-end) .hs-more{opacity:0;transform:scale(.6);pointer-events:none}
+.hs-wrap .sp-sub-in+.hs-more{right:4px}
+@keyframes hsNudge{0%,60%,100%{transform:none}30%{transform:translateX(3px)}}
+.hs-bar{display:flex;align-items:center;gap:10px;margin-top:16px}
+.hs-track{position:relative;flex:1;height:3px;border-radius:3px;background:rgba(14,14,15,.12);overflow:hidden}
+.hs-track i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--grad-red)}
+.hs-n{min-width:42px;text-align:right;font-size:13px;font-weight:600;color:var(--gunmetal);font-variant-numeric:tabular-nums}
+.hs-b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid rgba(14,14,15,.16);background:#fff;color:var(--carbon);cursor:pointer;transition:opacity .25s}
+.hs-b svg{width:16px;height:16px}
+.hs-b[data-d="-1"] svg{transform:rotate(180deg)}
+.hs-b:disabled{opacity:.35;cursor:default}
+.hs-bar.on-dark .hs-track{background:rgba(255,255,255,.16)}
+.hs-bar.on-dark .hs-n{color:rgba(255,255,255,.7)}
+.hs-bar.on-dark .hs-b{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.22);color:#fff}
+@media (min-width:1001px){.hs-bar,.hs-more{display:none}.hs-el{-webkit-mask-image:none;mask-image:none}}
+
+/* home hero quick links: tiles with the icon on top, arrow in the corner */
+@media (max-width:900px){
+  .quick a{position:relative;flex-direction:column;align-items:flex-start;gap:12px;padding:16px 16px 18px;font-size:15px;line-height:1.25;min-height:100px}
+  .quick .go{position:absolute;top:16px;right:14px;margin:0;width:16px;height:16px;transform:rotate(-45deg)}
+  .quick a:hover .go{transform:rotate(-45deg) translateX(3px)}
+}
+
+/* bento: the photo tile leads, its title is the biggest text in the grid */
+@media (max-width:560px){
+  .bn-hero{min-height:360px}
+  .bn-hero .bn-k{font-size:12px;padding:5px 10px}
+  .bn-hero h3{font-size:28px;line-height:1.08;padding-top:14px;letter-spacing:-.02em}
+  .bn-hero .bn-in p{font-size:15px;margin-top:8px}
+  .bn:not(.bn-hero) h3{font-size:16px;line-height:1.25}
+  .bn:not(.bn-hero)>svg{width:24px;height:24px}
+}
+
+/* How it works on phones: swipe stepper with a road above */
+@media (max-width:860px){
+  .tl{padding-top:60px}
+  .tl-road{display:block;left:32px;right:32px;top:32px;height:2px;background:none;opacity:1;z-index:2}
+  .tl-line{left:32px;right:32px;top:32px;bottom:auto;width:auto;height:2px}
+  .tl-line i{transform-origin:0 50%}
+  .tl-road i{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2px solid #D5D6D9;font:700 11px/1 var(--display);font-style:normal;color:#6E7076;cursor:pointer;transition:background-color .3s,border-color .3s,color .3s}
+  .tl-road i::before{content:"";position:absolute;inset:-11px}
+  .tl-road i.on{background:var(--red);border-color:var(--red);color:#fff}
+  .tl-car{display:block!important;left:32px;top:-6px;width:56px;height:25px;margin-left:-28px;rotate:none;z-index:3;transition:transform .12s linear}
+  .tl ol{display:flex;grid-template-columns:none;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:6px 16px 10px;scroll-padding:0 16px;scrollbar-width:none;overscroll-behavior-x:contain}
+  .tl ol::-webkit-scrollbar{display:none}
+  .tl li{flex:0 0 80%;display:block;scroll-snap-align:start;scroll-snap-stop:always;padding:20px 20px 22px;border-radius:22px;background:#fff;border:1px solid #E3E4E6;box-shadow:0 10px 24px rgba(14,14,15,.06);transition:border-color .3s,box-shadow .3s}
+  .tl li.cur{border-color:rgba(198,12,32,.5);box-shadow:0 14px 30px rgba(198,12,32,.12)}
+  .tl-dot{width:44px;height:44px;font-size:13px}
+  .tl b{margin-top:16px;font-size:20px}
+  .tl p{grid-column:auto;max-width:none;margin-top:6px}
+  .tl li b,.tl li p{opacity:1!important;visibility:visible!important}
+}
+
+/* service pages: booking box without a form, related services beside it */
+.book-card .rel-list{align-self:start}
+@media (max-width:960px){.book-card .rel-list{margin-top:8px}}
+.sp-sub a{scroll-margin-inline:16px}
+@media (max-width:560px){.sp-sub a{padding:0 13px;font-size:13.5px}.sp-sub-in{gap:2px}}
+
+/* booking pop-up on phones: a bottom sheet with a grab handle and the send button always in reach */
+@media (max-width:560px){
+  .inq-dlg .form-card{padding:28px 20px 0;position:relative}
+  .inq-dlg .form-card::before{content:"";position:absolute;top:10px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:4px;background:#D5D6D9}
+  .inq-dlg .form-card h3{font-size:24px}
+  .inq-dlg .form-card .sub{font-size:14px}
+  .inq-dlg .fgrid{gap:14px}
+  .inq-dlg .field textarea{min-height:88px}
+  .inq-dlg .form-foot{position:sticky;bottom:0;z-index:2;margin:18px -20px 0;padding:12px 20px calc(14px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #E3E4E6;flex-direction:column-reverse;align-items:stretch;gap:8px}
+  .inq-dlg .form-foot .btn{width:100%;justify-content:center;height:52px}
+  .inq-dlg .form-foot small{font-size:12px;line-height:1.4;color:#6E7076}
+  .inq-dlg .form-status:not(:empty){margin:0 0 16px}
+  .dlg-x{top:16px;right:14px}
+}
+
+/* services index hero: never wider than the phone */
+@media (max-width:1000px){.fx-hero-in{grid-template-columns:minmax(0,1fr)}.fx-hero-in>*{min-width:0}}
+/* service pages: related services as picture cards (swipe row on phones) */
+.rel-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.rel-row .rel{display:flex;flex-direction:column;align-items:stretch;gap:0;padding:0;border-radius:22px;overflow:hidden;background:#fff;border:1px solid #E3E4E6;color:var(--carbon);transition:transform .35s var(--ease),box-shadow .35s var(--ease)}
+.rel-row .rel:hover{transform:translateY(-4px);box-shadow:0 18px 40px rgba(14,14,15,.1)}
+.rel-row .rel img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:0}
+.rel-row .rel span{display:block;padding:18px 20px 22px}
+.rel-row .rel small{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--red)}
+.rel-row .rel b{display:block;margin-top:6px;font-family:var(--display);font-size:20px;font-weight:600}
+.rel-row .rel>svg{display:none}
+@media (max-width:760px){.rel-row .x-swipe,.rel-row{grid-auto-columns:78%}}
+
+/* WhatsApp cards: label stays on one line on phones */
+@media (max-width:420px){.wa-card .cw-txt b{font-size:17px;white-space:nowrap}.wa-card .cw-txt small{font-size:12.5px}}
+@media (min-width:861px){.tl-road i{display:none}}

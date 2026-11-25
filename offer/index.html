@@ -25,6 +25,10 @@ html.mx-intro,html.mx-intro body{overflow:hidden}
 @keyframes mxFade{to{opacity:1}}
 @keyframes mxLift{0%{transform:translateY(0)}14%{transform:translateY(12px)}100%{transform:translateY(-104%)}}
 @keyframes mxMark{to{opacity:0;transform:translateY(-14px)}}
+
+/* phones: the page never pans sideways; anything wider is clipped */
+html{overflow-x:hidden}
+body{position:relative;overflow-x:clip}
 </style>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Motrox Automotive</title>
@@ -1806,6 +1810,7 @@ setTimeout(open,3000);})();</script>
   if(isM){
     const _from=gsap.from.bind(gsap);
     gsap.from=function(t,v){
+      if(v&&(v.x!==undefined||v.xPercent!==undefined)){v=Object.assign({},v);if(v.x!==undefined)v.y=Math.min(40,Math.abs(parseFloat(v.x))||24);delete v.x;delete v.xPercent;}
       const st=v&&v.scrollTrigger;
       if(st&&st.once&&!st.onEnter){
         v=Object.assign({},v);delete v.delay;
@@ -1964,7 +1969,7 @@ setTimeout(open,3000);})();</script>
     m.addEventListener('focusout',()=>hold(false));
     ScrollTrigger.create({trigger:m,start:'top bottom',end:'bottom top',
       onToggle:s=>s.isActive?loop.play():loop.pause(),
-      onUpdate:s=>{if(held)return;const v=Math.min(5,1+Math.abs(s.getVelocity())/500);gsap.to(loop,{timeScale:v,duration:.2,ease:'power2.out',overwrite:true,onComplete:settle});}});
+      onUpdate:s=>{if(held||isM)return;const v=Math.min(5,1+Math.abs(s.getVelocity())/500);gsap.to(loop,{timeScale:v,duration:.2,ease:'power2.out',overwrite:true,onComplete:settle});}});
   });
   /* Brand cards: rise and fade in once, staggered left to right, as the rows enter */
   gsap.utils.toArray('.marquee.cars').forEach((m,i)=>{
@@ -1978,9 +1983,11 @@ setTimeout(open,3000);})();</script>
     m.querySelectorAll('.row:not(:first-child)').forEach(r=>r.setAttribute('aria-hidden','true'));
     const dir=+m.dataset.dir;const rows=m.querySelectorAll('.row');
     const wdt=()=>rows[0].offsetWidth;
-    let x=dir<0?0:-wdt(),boost=0;
-    gsap.ticker.add((t,dt)=>{x+=dir*(0.6+boost)*(dt/16.7);const W=wdt();if(x<-W)x+=W;if(x>0)x-=W;gsap.set(rows,{x});boost*=0.92;});
-    ScrollTrigger.create({trigger:m,start:'top bottom',end:'bottom top',onUpdate:s=>{boost=Math.min(14,Math.abs(s.getVelocity())/180);}});
+    let x=dir<0?0:-wdt(),boost=0,live=false,W=wdt();
+    const setX=gsap.quickSetter(rows,'x','px');
+    gsap.ticker.add((t,dt)=>{if(!live)return;x+=dir*(0.6+boost)*(dt/16.7);if(x<-W)x+=W;if(x>0)x-=W;setX(x);boost*=0.92;});
+    window.addEventListener('resize',()=>{W=wdt();});
+    ScrollTrigger.create({trigger:m,start:'top bottom',end:'bottom top',onToggle:s=>{live=s.isActive;},onUpdate:s=>{if(!isM)boost=Math.min(8,Math.abs(s.getVelocity())/220);}});
   });
 
   /* Booking: photo drifts behind the red gradient, the copy deals in once */

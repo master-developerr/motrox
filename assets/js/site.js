@@ -152,7 +152,7 @@
         G.fromTo(s,{scale:desk?.9:.95},{scale:1,ease:'none',scrollTrigger:{trigger:s,start:'top bottom',end:'top 30%',scrub:true,onLeave:function(){ s.classList.add('grow-sq'); },onEnterBack:function(){ s.classList.remove('grow-sq'); }}});
       });
       /* 3. Brand logo rows drift in opposite directions with the scroll */
-      $$('.logos').forEach(function(l){
+      if(desk) $$('.logos').forEach(function(l){
         var rows=l.querySelectorAll('.lg-row');
         rows.forEach(function(r,i){ G.fromTo(r,{xPercent:i%2?-12:12},{xPercent:i%2?12:-12,ease:'none',scrollTrigger:{trigger:l,start:'top bottom',end:'bottom top',scrub:true}}); });
       });
@@ -203,6 +203,7 @@
       var mm=G.matchMedia();
       mm.add({desk:'(min-width:861px)',mob:'(max-width:860px)'},function(c){
         var desk=c.conditions.desk;
+        if(!desk) return; /* phones: swipe stepper, see "How it works on phones" */
         var ol=t.querySelector('ol');
         function centre(i){ var li=items[i], dt=dots[i]; /* layout offsets, unaffected by section scale */
           return desk ? ol.offsetLeft+li.offsetLeft+dt.offsetLeft+dt.offsetWidth/2 : ol.offsetTop+li.offsetTop+dt.offsetTop+dt.offsetHeight/2; }
@@ -295,7 +296,7 @@
   var sub=$$('.sp-sub a:not(.sp-book)');
   if(sub.length && 'IntersectionObserver' in window){
     var map={}; sub.forEach(function(a){ map[a.getAttribute('href').slice(1)]=a; });
-    var sio=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ sub.forEach(function(a){a.classList.remove('on');}); var a=map[e.target.id]; if(a){ a.classList.add('on'); } } }); },{rootMargin:'-45% 0px -50% 0px'});
+    var sio=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ sub.forEach(function(a){a.classList.remove('on');}); var a=map[e.target.id]; if(a){ a.classList.add('on'); var bar=a.parentElement; if(bar.scrollWidth>bar.clientWidth) bar.scrollTo({left:a.offsetLeft-(bar.clientWidth-a.offsetWidth)/2,behavior:reduce?'auto':'smooth'}); } } }); },{rootMargin:'-45% 0px -50% 0px'});
     Object.keys(map).forEach(function(id){ var s=d.getElementById(id); if(s) sio.observe(s); });
   }
 
@@ -351,14 +352,24 @@
       e.preventDefault();
       if(!check()) return;
       var fd=new FormData(form), url=waText(fd);
+      if(form.__sending) return; form.__sending=true;
       btn.disabled=true; var label=btn.innerHTML; btn.textContent='Opening WhatsApp…';
-      /* open WhatsApp first, inside the tap, so phones and pop-up blockers allow it */
-      var win=null; try{ win=window.open(url,'_blank'); if(win) win.opener=null; }catch(err){}
+      var done=function(){ form.__sending=false; btn.disabled=false; btn.innerHTML=label; };
       status.className='form-status ok';
       status.innerHTML='WhatsApp is opening with your details. Press send there and an advisor will reply with a time and a price. <a href="'+url+'" target="_blank" rel="noopener">Didn’t open? Tap here</a>.';
-      saveInquiry(fd).then(function(){ form.reset(); }).catch(function(){ /* WhatsApp already has the details */ })
-        .then(function(){ btn.disabled=false; btn.innerHTML=label; });
-      if(!win){ setTimeout(function(){ location.href=url; },500); } /* pop-up blocked: go to WhatsApp in this tab once the copy is sent */
+      var save=saveInquiry(fd); /* keepalive: the copy is still sent if the page hands over to WhatsApp */
+      /* exactly one hand-off to WhatsApp:
+         phones go straight to the app in this tab (window.open there can launch the app AND report "blocked", which caused a second redirect);
+         computers open WhatsApp Web in a new tab, and if that is blocked the "Tap here" link is the only fallback */
+      var phone=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||window.matchMedia('(pointer:coarse)').matches;
+      if(phone){
+        if(dlg&&dlg.open) dlg.close();
+        save.catch(function(){}).then(function(){ form.reset(); done(); });
+        location.href=url;
+      } else {
+        try{ var win=window.open(url,'_blank'); if(win) win.opener=null; }catch(err){}
+        save.then(function(){ form.reset(); }).catch(function(){}).then(done);
+      }
       status.scrollIntoView({block:'nearest',behavior:reduce?'auto':'smooth'});
     });
   });
@@ -372,7 +383,8 @@
         dsel.value=hit; }
       var st=dform.querySelector('.form-status'); if(st){ st.className='form-status'; st.innerHTML=''; }
       lastFocus=d.activeElement; dlg.showModal(); html.classList.add('dlg-open');
-      setTimeout(function(){ var f=dform.querySelector('input[name=name]'); if(f) f.focus(); },60);
+      /* phones: no auto-focus, so the keyboard does not cover the sheet as it opens */
+      if(window.matchMedia('(hover:hover) and (pointer:fine)').matches) setTimeout(function(){ var f=dform.querySelector('input[name=name]'); if(f) f.focus(); },60); else dform.scrollTop=0;
     }
     function closeDlg(){ dlg.close(); }
     dlg.addEventListener('close',function(){ html.classList.remove('dlg-open'); if(lastFocus&&lastFocus.focus) lastFocus.focus(); });
@@ -380,8 +392,8 @@
     d.addEventListener('click',function(e){
       var a=e.target.closest&&e.target.closest('a[href^="https://wa.me/"]');
       if(!a||a.closest('.form-status')||e.metaKey||e.ctrlKey||e.shiftKey) return;
-      e.preventDefault(); openDlg(a.getAttribute('href'));
-    });
+      e.preventDefault(); e.stopImmediatePropagation(); openDlg(a.getAttribute('href'));
+    },true);
   }
 
   /* ---------- Services finder: search + category filter (services/index) ---------- */
@@ -541,9 +553,75 @@
       }});
       /* hero reel drifts left as you scroll (transform only) */
       var reel=d.querySelector('[data-gx-reel]');
-      if(reel) G.to(reel,{xPercent:-18,ease:'none',scrollTrigger:{trigger:reel.parentElement,start:'top bottom',end:'bottom top',scrub:.6}});
+      if(reel && window.matchMedia('(min-width:901px)').matches) G.to(reel,{xPercent:-18,ease:'none',scrollTrigger:{trigger:reel.parentElement,start:'top bottom',end:'bottom top',scrub:.6}});
     }
   }
+
+  /* ---------- How it works on phones: swipe the step cards, the car drives along the road above ---------- */
+  var tlMob=window.matchMedia('(max-width:860px)');
+  $$('[data-timeline]').forEach(function(t){
+    var ol=t.querySelector('ol'), car=t.querySelector('.tl-car'), road=t.querySelector('.tl-road'), fill=t.querySelector('.tl-line i'), items=$$('li',t), raf=0;
+    if(!ol||!road) return;
+    var pins=items.map(function(_,i){ var m=d.createElement('i'); m.textContent=i+1; m.style.left=(i/(items.length-1)*100)+'%'; road.appendChild(m); return m; });
+    function upd(){
+      raf=0; if(!tlMob.matches) return;
+      var max=ol.scrollWidth-ol.clientWidth, pr=max>0?Math.min(1,Math.max(0,ol.scrollLeft/max)):0;
+      if(car) car.style.transform='translate3d('+(pr*road.offsetWidth)+'px,0,0)';
+      if(fill) fill.style.transform='scaleX('+pr+')';
+      var act=Math.round(pr*(items.length-1));
+      items.forEach(function(li,i){ li.classList.toggle('on',i<=act); li.classList.toggle('cur',i===act); });
+      pins.forEach(function(m,i){ m.classList.toggle('on',i<=act); });
+    }
+    ol.addEventListener('scroll',function(){ if(!raf) raf=requestAnimationFrame(upd); },{passive:true});
+    pins.forEach(function(m,i){ m.addEventListener('click',function(){ var li=items[i]; ol.scrollTo({left:li.offsetLeft-ol.offsetLeft-16,behavior:reduce?'auto':'smooth'}); }); });
+    function mode(){ if(tlMob.matches){ upd(); } else { if(car) car.style.transform=''; if(fill) fill.style.transform=''; items.forEach(function(li){ li.classList.remove('cur'); }); } }
+    if(tlMob.addEventListener) tlMob.addEventListener('change',mode);
+    mode();
+  });
+
+  /* ---------- Swipe cues: every sideways row on phones and tablets says it can be swiped ---------- */
+  var hsMQ=window.matchMedia('(max-width:1000px)');
+  var ARW='<svg aria-hidden="true"><use href="#i-arrow"/></svg>';
+  function hsSetup(){
+    if(!hsMQ.matches) return;
+    $$('.st-tabs, .fx-cats, .sp-sub-in, .filters, .x-swipe, [data-swipe]').forEach(function(el){
+      if(el.__hs || el.scrollWidth<=el.clientWidth+4) return;
+      el.__hs=1;
+      var cards=el.classList.contains('x-swipe')||el.hasAttribute('data-swipe');
+      function edges(){ var max=el.scrollWidth-el.clientWidth; el.classList.toggle('hs-start',el.scrollLeft<=4); el.classList.toggle('hs-end',el.scrollLeft>=max-4); return max; }
+      var step=function(){ var k=el.children[0], k2=el.children[1]; return k2? k2.offsetLeft-k.offsetLeft : el.clientWidth*.8; };
+      var upd;
+      if(cards){
+        /* card rows: progress track, position count and arrows under the row */
+        var bar=d.createElement('div'); bar.className='hs-bar'+(el.closest('.dark')?' on-dark':'');
+        bar.innerHTML='<span class="hs-track" aria-hidden="true"><i></i></span><span class="hs-n" aria-live="polite"></span><button type="button" class="hs-b" data-d="-1" aria-label="Previous">'+ARW+'</button><button type="button" class="hs-b" data-d="1" aria-label="Next">'+ARW+'</button>';
+        el.parentNode.insertBefore(bar,el.nextSibling);
+        var thumb=bar.querySelector('.hs-track i'), cnt=bar.querySelector('.hs-n'), bs=bar.querySelectorAll('.hs-b'), n=el.children.length;
+        upd=function(){
+          var max=edges(), w=Math.max(.15,el.clientWidth/el.scrollWidth), pr=max>0?el.scrollLeft/max:0;
+          thumb.style.width=(w*100)+'%'; thumb.style.transform='translateX('+(pr*(1/w-1)*100)+'%)';
+          var i=Math.min(n,Math.round(el.scrollLeft/step())+1); cnt.textContent=i+' / '+n;
+          bs[0].disabled=el.classList.contains('hs-start'); bs[1].disabled=el.classList.contains('hs-end');
+        };
+        bar.addEventListener('click',function(e){ var b=e.target.closest('.hs-b'); if(b) el.scrollBy({left:step()*(+b.getAttribute('data-d')),behavior:reduce?'auto':'smooth'}); });
+      } else {
+        /* tab and chip bars: soft edge fade plus a round "more" button */
+        var wrap=d.createElement('div'); wrap.className='hs-wrap';
+        el.parentNode.insertBefore(wrap,el); wrap.appendChild(el);
+        var more=d.createElement('button'); more.type='button'; more.className='hs-more'; more.setAttribute('aria-label','Show more options'); more.innerHTML=ARW;
+        wrap.appendChild(more);
+        el.classList.add('hs-el');
+        upd=function(){ edges(); };
+        more.addEventListener('click',function(){ el.scrollBy({left:el.clientWidth*.7,behavior:reduce?'auto':'smooth'}); });
+      }
+      var raf=0; el.addEventListener('scroll',function(){ if(!raf) raf=requestAnimationFrame(function(){ raf=0; upd(); }); },{passive:true});
+      window.addEventListener('resize',upd);
+      upd();
+    });
+  }
+  hsSetup();
+  window.addEventListener('load',hsSetup);
+  if(hsMQ.addEventListener) hsMQ.addEventListener('change',hsSetup);
 
   onScroll();
 })();
