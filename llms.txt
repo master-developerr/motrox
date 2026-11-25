@@ -1,0 +1,15 @@
+# Motrox Automotive
+
+> Independent workshop in Al Quoz Industrial Area 1, Dubai, specialising in German, European and American cars. Every job starts with a diagnosis, a video report and a clear quote, and work starts only after the owner approves. Bookings by WhatsApp (+971 58 588 2654) or phone (+971 4 491 8009).
+
+## Main pages
+- [Home](https://www.motroxauto.ae/): what Motrox does, how a job works in four steps, and how to book.
+- [All services](https://www.motroxauto.ae/services/): 37 services grouped by category, from oil changes to classic car restoration, each with its own page.
+- [About](https://www.motroxauto.ae/about.html): the workshop, how it works and the makes it looks after.
+- [Contact](https://www.motroxauto.ae/contact.html): WhatsApp, phone, email, address and the inquiry form.
+- [Journal](https://www.motroxauto.ae/blog/): car care articles for drivers in Dubai.
+- [Social](https://www.motroxauto.ae/social.html): latest Instagram posts and YouTube videos from the workshop.
+
+## Policies
+- [Privacy policy](https://www.motroxauto.ae/privacy.html)
+- [Website terms](https://www.motroxauto.ae/terms.html)

@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /offer/
+Disallow: /legal/
+
+Sitemap: https://www.motroxauto.ae/sitemap.xml

@@ -1,0 +1,5 @@
+{"sample":true,
+ "instagram":{"username":"motroxautomotive","avatar":null,"followers":4820,"posts":312,"url":"https://www.instagram.com/motroxautomotive/",
+  "media":[{"img":"assets/workshop/g1.webp"},{"img":"assets/services/30-caliper.webp"},{"img":"assets/workshop/g3.webp"},{"img":"assets/services/22-rim.webp","video":true},{"img":"assets/workshop/g5.webp"},{"img":"assets/services/25-exhaust.webp"},{"img":"assets/workshop/g6.webp"},{"img":"assets/services/35-leather.webp","video":true},{"img":"assets/workshop/why.webp"}]},
+ "youtube":{"title":"Motrox Automotive","handle":"@motrox","avatar":null,"subscribers":1260,"videos_count":48,"url":"https://www.youtube.com/@motrox",
+  "videos":[{"title":"Inside the Motrox workshop","thumb":"assets/hero/poster.webp"},{"title":"Brake service walkthrough","thumb":"assets/workshop/g4.webp"},{"title":"Suspension on the lift","thumb":"assets/workshop/g3.webp"},{"title":"Paint prep explained","thumb":"assets/workshop/g6.webp"}]}}
