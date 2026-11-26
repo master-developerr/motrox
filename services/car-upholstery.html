@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>/* if a smaller phone copy of a picture is missing on the server, fall back to the full picture instead of showing alt text */
+(function(d){function fb(i){if(i&&i.tagName==="IMG"&&i.getAttribute("srcset")&&!i.dataset.fb){i.dataset.fb="1";var s=i.getAttribute("src");i.removeAttribute("srcset");i.removeAttribute("sizes");i.src=s;}}
+d.addEventListener("error",function(e){fb(e.target);},true);
+d.addEventListener("DOMContentLoaded",function(){[].forEach.call(d.images,function(i){if(i.complete&&!i.naturalWidth)fb(i);});});})(document);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Car upholstery in Dubai | Motrox Automotive</title>
 <meta name="description" content="Seats, headliners and trims retrimmed or fully customised. Car upholstery for German, European and American cars at Motrox Automotive, Al Quoz, Dubai.">
