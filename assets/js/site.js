@@ -37,7 +37,7 @@
       var open=mb.getAttribute('aria-expanded')==='true';
       mb.setAttribute('aria-expanded',String(!open)); mb.setAttribute('aria-label',open?'Open menu':'Close menu');
       sheet.hidden=open; d.body.style.overflow=open?'':'hidden';
-      if(!open && useG) G.from(sheet.querySelectorAll('li, .sheet-foot > *'),{y:24,autoAlpha:0,duration:.5,stagger:.04,ease:'power3.out'});
+      if(!open && useG){ var sItems=sheet.querySelectorAll('li, .sheet-foot > *'); G.killTweensOf(sItems); G.fromTo(sItems,{y:24,autoAlpha:0},{y:0,autoAlpha:1,duration:.5,stagger:.04,ease:'power3.out',overwrite:true,clearProps:'transform,opacity,visibility'}); }
     });
     sheet.addEventListener('click',function(e){ if(e.target.closest('a')) mb.click(); });
     d.addEventListener('keydown',function(e){ if(e.key==='Escape'&&!sheet.hidden) mb.click(); });
@@ -135,6 +135,7 @@
     var mmFx=G.matchMedia();
     mmFx.add({desk:'(min-width:901px)',mob:'(max-width:900px)'},function(ctx){
       var desk=ctx.conditions.desk;
+      if(!desk) return; /* phones: scrubbed scale/parallax made images and the Who we are section shiver while scrolling */
       /* 1. Hero scrolls away: content lifts and fades, background pushes in */
       if(heroEl){
         var hc=heroEl.querySelector('.wrap,.sp-copy');
@@ -186,8 +187,10 @@
     ST.batch('[data-reveal]',{start:'top 90%',once:true,onEnter:function(b){ G.from(b,{y:32,autoAlpha:0,duration:.75,stagger:.07,ease:'power3.out'}); }});
 
     /* Image wipe-in: clip opens, picture settles */
+    var clipMob=window.matchMedia('(max-width:900px)').matches;
     $$('[data-clip]').forEach(function(el){
       var img=el.querySelector('img');
+      if(clipMob){ G.from(el,{y:24,autoAlpha:0,duration:.7,ease:'power2.out',clearProps:'transform,opacity,visibility',scrollTrigger:{trigger:el,start:'top 92%',once:true}}); return; }
       var t=G.timeline({scrollTrigger:{trigger:el,start:'top 90%',once:true}});
       t.fromTo(el,{clipPath:'inset(10% 6% 10% 6% round 28px)'},{clipPath:'inset(0% 0% 0% 0% round 0px)',duration:1.2,ease:'power3.inOut',clearProps:'clipPath'});
       if(img) t.from(img,{scale:1.18,duration:1.4,ease:'power3.out'},0);
@@ -389,10 +392,17 @@
     function closeDlg(){ dlg.close(); }
     dlg.addEventListener('close',function(){ html.classList.remove('dlg-open'); if(lastFocus&&lastFocus.focus) lastFocus.focus(); });
     dlg.addEventListener('click',function(e){ if(e.target===dlg||e.target.closest('[data-dlg-close]')) closeDlg(); });
+    /* WhatsApp buttons never leave the page: they only open the booking pop-up. The real link is kept in data-wa. */
+    var tameWa=function(root){ $$('a[href^="https://wa.me/"]',root).forEach(function(a){
+      if(a.closest('.form-status')) return;
+      a.dataset.wa=a.getAttribute('href'); a.setAttribute('href','#book'); a.removeAttribute('target'); a.removeAttribute('rel');
+    }); };
+    tameWa(d);
+    if('MutationObserver' in window) new MutationObserver(function(ms){ ms.forEach(function(m){ [].forEach.call(m.addedNodes,function(n){ if(n.nodeType===1&&!n.closest('.form-status')) tameWa(n); }); }); }).observe(d.body,{childList:true,subtree:true});
     d.addEventListener('click',function(e){
-      var a=e.target.closest&&e.target.closest('a[href^="https://wa.me/"]');
-      if(!a||a.closest('.form-status')||e.metaKey||e.ctrlKey||e.shiftKey) return;
-      e.preventDefault(); e.stopImmediatePropagation(); openDlg(a.getAttribute('href'));
+      var a=e.target.closest&&e.target.closest('a[data-wa],a[href^="https://wa.me/"]');
+      if(!a||a.closest('.form-status')) return;
+      e.preventDefault(); e.stopImmediatePropagation(); openDlg(a.dataset.wa||a.getAttribute('href'));
     },true);
   }
 
@@ -400,15 +410,34 @@
   var fxq=d.getElementById('fxq');
   if(fxq){
     var cards=$$('.fx-card'), groups=$$('.fx-group'), cats=$$('.fx-cat'), cnt=d.getElementById('fxCount'), empty=d.querySelector('.fx-empty'), cur='all';
+    var kbd=d.getElementById('fxKbd'), live=d.querySelector('.fx-live'), liveT=d.getElementById('fxLiveT'), eq=d.querySelector('.fx-eq'), other=d.querySelector('.fx-other'), ewa=d.querySelector('.fx-ewa'), waBase=ewa?ewa.getAttribute('href'):'';
+    var FX_BRANDS=/^(bmw|mercedes|benz|amg|audi|porsche|vw|volkswagen|mini|range|rover|land|jaguar|volvo|bentley|rolls|royce|ferrari|lamborghini|maserati|mclaren|aston|martin|brabus|car|cars|my|the|a|an|for|and|of|in|repair|repairs|fix|service|services)$/;
+    var stem=function(w){ return w.length>4&&/ies$/.test(w)?w.slice(0,-3)+'y':(w.length>3&&/(ss|us)$/.test(w))?w:w.length>3&&/es$/.test(w)&&/(sh|ch|x|s)es$/.test(w)?w.slice(0,-2):w.length>3&&/s$/.test(w)?w.slice(0,-1):w; };
+    var tok=function(t){ return t.toLowerCase().replace(/a\/c/g,'ac').split(/[^a-z0-9]+/).filter(Boolean); };
+    cards.forEach(function(c){ c._t=tok(c.dataset.q).map(stem); });
+    var hit=function(c,w){ return c._t.some(function(t){ return w.length<3?t===w:t.indexOf(w)===0; }); };
+    var match=function(c,words){ return words.every(function(w){ return hit(c,w); }); };
+    var qWords=function(){
+      var all=tok(fxq.value).map(stem), words=all.filter(function(w){ return !FX_BRANDS.test(w); });
+      /* "service" and "repair" only count when they are the whole search */
+      if(!words.length) words=all.filter(function(w){ return /^(repair|service)/.test(w); });
+      return words;
+    };
     var applyFx=function(){
-      var q=fxq.value.trim().toLowerCase(), n=0;
-      var words=q.split(/\s+/).filter(Boolean);
+      var q=fxq.value.trim(), words=qWords(), n=0, elsewhere=0;
       cards.forEach(function(c){
-        var ok=(cur==='all'||c.dataset.cat===cur)&&words.every(function(w){return c.dataset.q.indexOf(w)>-1;});
-        c.hidden=!ok; if(ok) n++;
+        var m=match(c,words), ok=(cur==='all'||c.dataset.cat===cur)&&m;
+        c.hidden=!ok; if(ok) n++; else if(m) elsewhere++;
       });
       groups.forEach(function(g){ g.hidden=!g.querySelector('.fx-card:not([hidden])'); });
-      if(cnt) cnt.textContent=n; if(empty) empty.hidden=n>0;
+      if(cnt) cnt.textContent=n; if(kbd) kbd.textContent=n;
+      if(empty){
+        empty.hidden=n>0;
+        if(eq) eq.textContent=q;
+        if(other){ other.hidden=!(n===0&&elsewhere>0&&cur!=='all'); other.textContent='Show '+elsewhere+' match'+(elsewhere>1?'es':'')+' in all services'; }
+        if(ewa&&waBase) ewa.setAttribute('href',q?waBase.split('?')[0]+'?text='+encodeURIComponent("Hi Motrox, I'm looking for: "+q):waBase);
+      }
+      if(live){ live.hidden=!q; if(liveT) liveT.textContent=n?(n+(n>1?' services match':' service matches')):'No exact match'; }
       /* Phones: when browsing everything, each category shows 3 services and a "show all" button */
       var collapse=fxMob.matches&&cur==='all'&&!q;
       groups.forEach(function(g){
@@ -433,6 +462,17 @@
     };
     cats.forEach(function(b){ b.addEventListener('click',function(){ setCat(b.dataset.cat,true); if(b.scrollIntoView) b.scrollIntoView({block:'nearest',inline:'center'}); }); });
     fxq.addEventListener('input',applyFx);
+    var toResults=function(){
+      var top=d.querySelector('.fx-main'); if(!top) return;
+      fxq.blur();
+      var y=top.getBoundingClientRect().top+window.scrollY-(fxMob.matches?140:110);
+      window.scrollTo({top:Math.max(0,y),behavior:reduce?'auto':'smooth'});
+    };
+    fxq.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); toResults(); } });
+    var fxShow=d.querySelector('.fx-show'); if(fxShow) fxShow.addEventListener('click',toResults);
+    var fxClear=d.querySelector('.fx-clear'); if(fxClear) fxClear.addEventListener('click',function(){ fxq.value=''; applyFx(); fxq.focus({preventScroll:true}); });
+    if(other) other.addEventListener('click',function(){ setCat('all',false); });
+    var qq=(location.search.match(/[?&]q=([^&]+)/)||[])[1]; if(qq){ try{ fxq.value=decodeURIComponent(qq.replace(/\+/g,' ')); }catch(e){} }
     var qc=(location.search.match(/[?&]cat=([a-z]+)/)||[])[1];
     if(qc&&cats.some(function(b){return b.dataset.cat===qc;})) setCat(qc,false); else applyFx();
   }
@@ -508,6 +548,27 @@
       .catch(function(){ return sampleOK? sample() : null; })
       .then(fill).catch(function(){ fill(null); });
   }
+
+  /* ---------- About: job card ticks itself off once when it comes into view ---------- */
+  $$('[data-ab-job]').forEach(function(card){
+    if(!useG) return;
+    var ticks=$$('.ab3-tick',card); card.classList.add('pre');
+    ST.create({trigger:card,start:'top 75%',once:true,onEnter:function(){
+      card.classList.remove('pre'); ticks.forEach(function(t,i){ t.style.transitionDelay=(i*0.14)+'s'; });
+    }});
+  });
+
+  /* ---------- About: promise statement lights up word by word (phones: once, never toggles back) ---------- */
+  $$('[data-say]').forEach(function(p){
+    var ws=$$('.w',p);
+    if(!useG){ ws.forEach(function(w){ w.classList.add('on'); }); return; }
+    var mob=window.matchMedia('(max-width:900px)').matches;
+    if(mob){
+      ST.create({trigger:p,start:'top 80%',once:true,onEnter:function(){ ws.forEach(function(w,i){ setTimeout(function(){ w.classList.add('on'); },i*70); }); }});
+    } else {
+      ws.forEach(function(w){ ST.create({trigger:w,start:'top 72%',onEnter:function(){ w.classList.add('on'); },onLeaveBack:function(){ w.classList.remove('on'); }}); });
+    }
+  });
 
   /* ---------- Gallery: filter (dims, never reflows), lightbox, scroll motion ---------- */
   var gGrid=d.querySelector('[data-gx-grid]');
