@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Motrox Automotive enquiry webhooks",
+    "version": "1.0.0",
+    "summary": "Messages Motrox sends to your webhook address when customers send an enquiry.",
+    "description": "Motrox sends an HTTPS POST to each webhook address an owner adds under Admin > Integrations. The messages follow the Standard Webhooks specification v1.0.0 (https://www.standardwebhooks.com): three headers (webhook-id, webhook-timestamp, webhook-signature) and a JSON body of type, timestamp and data.\n\nSigning: webhook-signature is one or more space-separated entries of the form `v1,<base64>`, where base64 is HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<raw body>`, keyed with the endpoint's secret after removing the `whsec_` prefix and base64-decoding it. Reject a webhook-timestamp more than 5 minutes from the current time. webhook-id is the same on every retry of one event: use it to ignore duplicates.\n\nDelivery: any 2xx answer within 15 seconds is success. Redirects are not followed. HTTP 410 switches the address off. Other failures are retried, 10 tries in all over about 3 days (after 1 min, 5 min, 15 min, 1 h, 3 h, 6 h, 12 h, 24 h, 24 h). Messages usually arrive 2 to 4 minutes after the event.",
+    "license": { "name": "Proprietary" }
+  },
+  "servers": [{ "url": "https://your-receiver.example.com", "description": "Your own receiving address (set in Motrox, Integrations)" }],
+  "paths": {},
+  "webhooks": {
+    "leadCreated": {
+      "post": {
+        "operationId": "leadCreated",
+        "summary": "A customer sent the enquiry form (lead.created)",
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookId" },
+          { "$ref": "#/components/parameters/WebhookTimestamp" },
+          { "$ref": "#/components/parameters/WebhookSignature" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LeadCreatedEvent" } } } },
+        "responses": { "2XX": { "description": "Received. Any 2xx within 15 seconds counts as delivered." }, "410": { "description": "The address no longer exists. Motrox switches the endpoint off." } }
+      }
+    },
+    "leadStatusChanged": {
+      "post": {
+        "operationId": "leadStatusChanged",
+        "summary": "Staff changed an enquiry's status (lead.status_changed)",
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookId" },
+          { "$ref": "#/components/parameters/WebhookTimestamp" },
+          { "$ref": "#/components/parameters/WebhookSignature" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LeadStatusChangedEvent" } } } },
+        "responses": { "2XX": { "description": "Received." }, "410": { "description": "The address no longer exists. Motrox switches the endpoint off." } }
+      }
+    },
+    "testPing": {
+      "post": {
+        "operationId": "testPing",
+        "summary": "A test sent from the Integrations page (test.ping). Not a real enquiry",
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookId" },
+          { "$ref": "#/components/parameters/WebhookTimestamp" },
+          { "$ref": "#/components/parameters/WebhookSignature" }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestPingEvent" } } } },
+        "responses": { "2XX": { "description": "Received." } }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "WebhookId": {
+        "name": "webhook-id", "in": "header", "required": true,
+        "description": "Unique message id, `msg_` plus the event id. Identical on every retry of one event.",
+        "schema": { "type": "string", "examples": ["msg_6f1c2f3a9b1e4c528f0b2a4d1c6e7f10"] }
+      },
+      "WebhookTimestamp": {
+        "name": "webhook-timestamp", "in": "header", "required": true,
+        "description": "Unix time in seconds when this attempt was sent.",
+        "schema": { "type": "integer", "examples": [1795000000] }
+      },
+      "WebhookSignature": {
+        "name": "webhook-signature", "in": "header", "required": true,
+        "description": "Space-separated signatures, each `v1,<base64 HMAC-SHA256>` over `<webhook-id>.<webhook-timestamp>.<raw body>`.",
+        "schema": { "type": "string", "examples": ["v1,D0ZQ+FWlSWpN4P9T95Mx4WH2u/yMCzNwJN3wPTEBBU4="] }
+      }
+    },
+    "schemas": {
+      "Attribution": {
+        "type": "object",
+        "description": "Where the visit came from. Any field may be null.",
+        "properties": {
+          "landing_page": { "type": ["string", "null"] },
+          "referrer": { "type": ["string", "null"] },
+          "utm_source": { "type": ["string", "null"] },
+          "utm_medium": { "type": ["string", "null"] },
+          "utm_campaign": { "type": ["string", "null"] },
+          "utm_term": { "type": ["string", "null"] },
+          "utm_content": { "type": ["string", "null"] },
+          "gclid": { "type": ["string", "null"], "description": "Google Ads click id" },
+          "gbraid": { "type": ["string", "null"] },
+          "wbraid": { "type": ["string", "null"] },
+          "fbclid": { "type": ["string", "null"], "description": "Facebook click id" }
+        }
+      },
+      "Lead": {
+        "type": "object",
+        "required": ["reference", "name", "phone", "status"],
+        "properties": {
+          "reference": { "type": "string", "pattern": "^MX-[0-9A-F]{8}$", "description": "Also written in the customer's WhatsApp message. Use it as the external id." },
+          "name": { "type": "string" },
+          "phone": { "type": "string", "description": "As typed by the customer" },
+          "email": { "type": ["string", "null"] },
+          "vehicle": { "type": ["string", "null"], "description": "Car make, model and year" },
+          "service": { "type": ["string", "null"], "description": "The service chosen in the form" },
+          "message": { "type": ["string", "null"] },
+          "contact_preference": { "type": "string", "enum": ["whatsapp", "call", "email"] },
+          "status": { "type": "string", "enum": ["new", "contacted", "closed"] },
+          "verification": { "type": "string", "enum": ["verified", "unverified"], "description": "Whether the bot check passed. Unverified enquiries are still real in almost every case." },
+          "possible_duplicate": { "type": "boolean", "description": "True when the same phone sent another enquiry within an hour." },
+          "source_page": { "type": ["string", "null"] },
+          "form_variant": { "type": ["string", "null"], "enum": ["inline", "dialog", null] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "attribution": { "$ref": "#/components/schemas/Attribution" }
+        }
+      },
+      "LeadCreatedEvent": {
+        "type": "object",
+        "required": ["type", "timestamp", "data"],
+        "properties": {
+          "type": { "const": "lead.created" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "data": { "$ref": "#/components/schemas/Lead" }
+        }
+      },
+      "LeadStatusChangedEvent": {
+        "type": "object",
+        "required": ["type", "timestamp", "data"],
+        "properties": {
+          "type": { "const": "lead.status_changed" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "data": {
+            "allOf": [
+              { "$ref": "#/components/schemas/Lead" },
+              { "type": "object", "properties": { "previous_status": { "type": "string", "enum": ["new", "contacted", "closed"] } } }
+            ]
+          }
+        }
+      },
+      "TestPingEvent": {
+        "type": "object",
+        "required": ["type", "timestamp", "data"],
+        "properties": {
+          "type": { "const": "test.ping" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "data": {
+            "type": "object",
+            "properties": {
+              "message": { "type": "string" },
+              "reference": { "const": "MX-TEST0000" },
+              "name": { "type": "string" },
+              "phone": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
