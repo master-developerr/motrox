@@ -1,7 +1,8 @@
 name: Daily backup
 
-# Encrypted copy of the database, kept as a private workflow artifact for 30 days.
-# Interim home: moves to Cloudflare R2 in Phase 14. Needs three repository secrets (see FINAL BUILD PLAN.md, B3):
+# Encrypted copy of the database, kept as a workflow artifact for 7 days; older ones are deleted automatically.
+# Interim home: moves to a private Cloudflare R2 bucket (7-day lifecycle rule) in Phase 14. The file is the same
+# wherever it is stored, so moving it later (even to a hosting provider) changes only the upload step. Needs three repository secrets (see FINAL BUILD PLAN.md, B3):
 #   SUPABASE_DB_URL      session-pooler connection string
 #   AGE_PUBLIC_KEY       public key only (age1...); the private key stays offline with the owner
 #   HC_BACKUP_URL        Healthchecks.io ping address for "backup" (optional but recommended)
@@ -53,7 +54,7 @@ jobs:
         with:
           name: db-backup-${{ env.stamp }}
           path: out/*.dump.age
-          retention-days: 30
+          retention-days: 7
           if-no-files-found: error
       - name: Tell Healthchecks it worked
         if: steps.cfg.outputs.run == 'true' && success()

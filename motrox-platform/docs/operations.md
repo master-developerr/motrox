@@ -6,7 +6,7 @@ What keeps the platform running, how you find out when it stops, and how to get 
 |---|---|---|---|
 | Keep-alive (reads the database so the free project never pauses) | Cloudflare Worker cron | daily 07:17 Dubai | Healthchecks.io emails you if the ping stops |
 | Uptime check of `/api/v1/health` (reads the database) | UptimeRobot | every 5 minutes | UptimeRobot emails you |
-| Encrypted database backup | GitHub Actions `Daily backup` | daily 06:40 Dubai | Healthchecks.io, plus GitHub emails the repo owner |
+| Encrypted database backup (each kept 7 days, then deleted automatically) | GitHub Actions `Daily backup` | daily 06:40 Dubai | Healthchecks.io, plus GitHub emails the repo owner |
 | Backup freshness check | GitHub Actions `Monthly backup check` | 1st of the month | Healthchecks.io, plus GitHub email |
 | Backup tooling proof (dump, encrypt, restore, compare) | GitHub Actions `Platform CI`, job `backup-selftest` | every code change, weekly | the CI result |
 | Row-security tests against the database | GitHub Actions `Platform CI`, job `database-tests` | every code change | the CI result |
@@ -91,6 +91,29 @@ The `public` schema (enquiries, staff, access requests, invites, activity log), 
 ## About the backup artifacts
 
 GitHub Actions artifacts of a public repository can be downloaded by any signed-in GitHub user. The backup files are encrypted with your public key, so they are unreadable without your private key. That is strong, but not the same as private: it is the interim arrangement until backups move to a private Cloudflare R2 bucket (Phase 14). Making the repository private would remove this exposure and is worth doing once the website source no longer needs to be public.
+
+## How long backups are kept, where they live, and moving them
+
+**Rule: a backup is kept for 7 days and then deleted automatically.** A new one is made every day, so at any moment you hold the last 7 days. Anything older is gone, on purpose.
+
+- **Today:** the encrypted file is a GitHub Actions artifact with a 7-day retention (`retention-days: 7` in `.github/workflows/backup.yml`). GitHub deletes it by itself.
+- **Next (Phase 14):** a private Cloudflare R2 bucket. A **lifecycle rule** on the bucket deletes objects older than 7 days, so nothing in the code has to clean up. R2 speaks the standard S3 protocol.
+- **Later, a hosting provider:** possible without redesign. The backup is one encrypted file made by `scripts/backup.sh`; nothing about it belongs to GitHub or Cloudflare, and `scripts/restore.sh` restores it from wherever you put it. Only the **upload step** and its credentials change.
+
+### Moving the backups to another place (for example your hosting provider)
+
+1. On the new place, make a private folder or bucket and switch on automatic deletion after 7 days (or add a small cleanup job if the provider has none).
+2. Add its address and credentials as GitHub secrets (never in the repository).
+3. Change the upload step in `.github/workflows/backup.yml` to send the file there (any S3-compatible address, SFTP or rsync works).
+4. Run `Daily backup` once by hand. Download that file from the new place and do the **Restore drill** above from it. Only a backup you have restored counts.
+5. Let both places run side by side for 7 days, then turn the old upload off and delete the old files.
+6. Update the Healthchecks check if the schedule changed, and the table above.
+
+### What 7 days means in practice
+
+- You can go back to any day in the last week. A mistake noticed after 8 days cannot be undone from a backup.
+- If a backup fails, you have until the oldest one expires to fix it. The Healthchecks alert tells you the same day.
+- The backup encryption key (the private half, kept offline) must outlive the backups: without it none of them can be opened.
 
 ## Idle test (Phase 8 exit check)
 
