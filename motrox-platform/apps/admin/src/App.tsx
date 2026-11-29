@@ -6,6 +6,7 @@ import { supabase } from './lib/supabase';
 import { accessControlProvider, authProvider } from './providers/auth';
 import { Activity } from './pages/Activity';
 import { Dashboard } from './pages/Dashboard';
+import { Integrations } from './pages/Integrations';
 import { LeadDetail } from './pages/LeadDetail';
 import { Leads } from './pages/Leads';
 import { Login } from './pages/Login';
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="/unfinished" element={<Unfinished />} />
           <Route path="/activity" element={<Activity />} />
           <Route path="/requests" element={<Requests />} />
+          <Route path="/integrations" element={<Integrations />} />
           <Route path="/team" element={<Team />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
