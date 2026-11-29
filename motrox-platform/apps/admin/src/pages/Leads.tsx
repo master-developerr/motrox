@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Protected } from '../components/Protected';
 import { FormError } from '../components/AuthShell';
+import { EnquiryTabs } from '../components/EnquiryTabs';
 import { StatusBadge } from '../components/StatusBadge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
@@ -118,6 +119,7 @@ function LeadsContent() {
         <h1 className="text-3xl">Enquiries</h1>
         <p className="mt-1 text-gunmetal">Everything people sent through the website. Times are Dubai time.</p>
       </div>
+      <EnquiryTabs />
 
       <Card>
         <CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">

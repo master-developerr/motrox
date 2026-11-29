@@ -15,6 +15,7 @@ import { NoAccess } from './pages/NoAccess';
 import { Requests } from './pages/Requests';
 import { SetPassword } from './pages/SetPassword';
 import { Team } from './pages/Team';
+import { Unfinished } from './pages/Unfinished';
 
 export default function App() {
   return (
@@ -36,6 +37,7 @@ export default function App() {
           <Route path="/no-access" element={<NoAccess />} />
           <Route path="/leads" element={<Leads />} />
           <Route path="/leads/:id" element={<LeadDetail />} />
+          <Route path="/unfinished" element={<Unfinished />} />
           <Route path="/activity" element={<Activity />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/team" element={<Team />} />

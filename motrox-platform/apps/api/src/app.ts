@@ -1,5 +1,14 @@
 import { Hono } from 'hono';
-import { leadInput, referenceFromKey, toLeadRow, type LeadRow } from '@motrox/shared';
+import {
+  captureInput,
+  captureQualifies,
+  leadInput,
+  referenceFromKey,
+  toCaptureRow,
+  toLeadRow,
+  type CaptureRow,
+  type LeadRow,
+} from '@motrox/shared';
 
 /** Everything the app needs from the outside world, so tests can replace it. */
 export interface Deps {
@@ -10,6 +19,10 @@ export interface Deps {
   verifyTurnstile(token: string | undefined, ip: string | undefined): Promise<'pass' | 'fail' | 'missing'>;
   /** true = request allowed. */
   rateLimit(key: string): Promise<boolean>;
+  /** Separate, roomier limit for live-capture updates (a person typing sends several). true = allowed. */
+  captureRateLimit(key: string): Promise<boolean>;
+  /** Calls the database function record_capture(). Throws on database failure. */
+  recordCapture(row: CaptureRow): Promise<{ inserted: boolean; limited: boolean }>;
   /** A real one-row database read. */
   checkDb(): Promise<boolean>;
   /** Log sink. Receives request id, route, outcome and latency only. Never personal data. */
@@ -109,7 +122,7 @@ export function createApp(deps: Deps) {
     const declared = Number(c.req.header('Content-Length') ?? 0);
     if (declared > MAX_BODY_BYTES) return fail(c, 413, 'payload_too_large');
 
-    // 2. rate limit per IP (the IP is only a limiter key, never stored or logged)
+    // 2. rate limit per IP (the IP is a limiter key; it is also stored with the entry, see record_capture)
     const ip = c.req.header('CF-Connecting-IP') ?? undefined;
     if (!(await deps.rateLimit(ip ?? 'unknown'))) return fail(c, 429, 'rate_limited');
 
@@ -151,6 +164,16 @@ export function createApp(deps: Deps) {
     const row = await toLeadRow(input, verification);
     try {
       const res = await withTimeout(deps.createLead(row), deps.dbTimeoutMs ?? 5000);
+      // Mark the matching live-capture entry as sent and keep the visitor's IP with it. Best effort: it can
+      // never change the answer to the browser, and it runs after the response where the platform allows.
+      const mark = toCaptureRow(input, { status: 'submitted', ip, country: c.req.header('CF-IPCountry') ?? undefined })
+        .then((r) => withTimeout(deps.recordCapture(r), deps.dbTimeoutMs ?? 5000))
+        .catch(() => undefined);
+      try {
+        c.executionCtx.waitUntil(mark);
+      } catch {
+        await mark; // no execution context (tests, local runs)
+      }
       if (res.inserted) {
         c.set('outcome', verification === 'verified' ? 'created' : 'created_unverified');
         return c.json({ ok: true, reference: res.reference, stored: 'database' }, 201, NO_STORE);
@@ -166,6 +189,45 @@ export function createApp(deps: Deps) {
       return fail(c, 503, e instanceof Timeout ? 'db_timeout' : 'db_error', {
         message: 'temporarily_unavailable',
       });
+    }
+  });
+
+  // Live capture: the website sends what has been typed so far (debounced), even if the form is never sent.
+  // Best effort and silent for the visitor: it never blocks, delays or changes the WhatsApp hand-off.
+  app.post('/api/v1/captures', async (c) => {
+    const origin = c.req.header('Origin');
+    if (!origin || !deps.allowedOrigins.includes(origin)) return fail(c, 403, 'origin_not_allowed');
+    if (Number(c.req.header('Content-Length') ?? 0) > MAX_BODY_BYTES) return fail(c, 413, 'payload_too_large');
+
+    const ip = c.req.header('CF-Connecting-IP') ?? undefined;
+    if (!(await deps.captureRateLimit(ip ?? 'unknown'))) return fail(c, 429, 'rate_limited');
+
+    const text = await c.req.text();
+    if (text.length > MAX_BODY_BYTES) return fail(c, 413, 'payload_too_large');
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return fail(c, 400, 'invalid_json');
+    }
+    const parsed = captureInput.safeParse(json);
+    if (!parsed.success) return fail(c, 422, 'validation_failed', { fields: ['idempotency_key'] });
+    const input = parsed.data;
+
+    // honeypot, or nothing reachable typed yet: acknowledge and keep nothing
+    if (input['bot-field'] || !captureQualifies(input)) {
+      c.set('outcome', input['bot-field'] ? 'honeypot' : 'capture_skipped');
+      return c.json({ ok: true, stored: 'skipped' }, 202, NO_STORE);
+    }
+
+    try {
+      const row = await toCaptureRow(input, { status: 'unfinished', ip, country: c.req.header('CF-IPCountry') ?? undefined });
+      const res = await withTimeout(deps.recordCapture(row), deps.dbTimeoutMs ?? 5000);
+      if (res.limited) return fail(c, 429, 'rate_limited');
+      c.set('outcome', res.inserted ? 'capture_created' : 'capture_updated');
+      return c.json({ ok: true, stored: 'capture' }, res.inserted ? 201 : 200, NO_STORE);
+    } catch (e) {
+      return fail(c, 503, e instanceof Timeout ? 'db_timeout' : 'db_error', { message: 'temporarily_unavailable' });
     }
   });
 

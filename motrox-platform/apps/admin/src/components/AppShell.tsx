@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router';
+import { NavLink, useLocation, useNavigate } from 'react-router';
 import { LogOut } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { clearNeedsPassword } from '../lib/invite';
@@ -30,6 +30,7 @@ const link = ({ isActive }: { isActive: boolean }) =>
 
 export function AppShell({ identity, children }: { identity: Identity; children: ReactNode }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [busy, setBusy] = useState(false);
   const isOwner = identity.role === 'owner';
   const pending = usePendingRequests(isOwner);
@@ -45,7 +46,7 @@ export function AppShell({ identity, children }: { identity: Identity; children:
             </div>
             <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Main">
               <NavLink to="/" end className={link}>Dashboard</NavLink>
-              <NavLink to="/leads" className={link}>Enquiries</NavLink>
+              <NavLink to="/leads" className={() => link({ isActive: pathname.startsWith('/leads') || pathname.startsWith('/unfinished') })}>Enquiries</NavLink>
               {isOwner ? (
                 <NavLink to="/requests" className={link}>
                   Requests

@@ -16,6 +16,14 @@ namespace_id = "1001"
   limit = 10
   period = 60
 
+# Live capture updates: a person typing sends several per minute, so this limit is roomier.
+[[ratelimits]]
+name = "CAPTURE_LIMITER"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
 # Daily keep-alive at 03:17 UTC (07:17 Dubai): one database read, then a ping to Healthchecks.io.
 [triggers]
 crons = ["17 3 * * *"]

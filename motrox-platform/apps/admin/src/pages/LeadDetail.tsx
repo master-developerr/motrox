@@ -64,6 +64,7 @@ function LeadContent({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [visitor, setVisitor] = useState<{ ip_address: string | null; country: string | null; first_seen_at: string; update_count: number } | null>(null);
 
   const load = useCallback(async () => {
     const { data, error: loadError } = await supabase.from('leads').select('*').eq('id', id).maybeSingle();
@@ -72,6 +73,8 @@ function LeadContent({ id }: { id: string }) {
       return;
     }
     setLead((data as Lead | null) ?? null);
+    const cap = await supabase.from('lead_captures').select('ip_address, country, first_seen_at, update_count').eq('lead_id', id).maybeSingle();
+    setVisitor(cap.data ?? null);
     setNote((data as Lead | null)?.internal_note ?? '');
   }, [id]);
 
@@ -173,6 +176,23 @@ function LeadContent({ id }: { id: string }) {
               </dl>
             </CardContent>
           </Card>
+
+          {visitor ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Visitor</CardTitle>
+                <CardDescription>Recorded while the form was being filled in.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <dl className="divide-y divide-concrete">
+                  <Row label="IP address">{visitor.ip_address}</Row>
+                  <Row label="Country">{visitor.country}</Row>
+                  <Row label="Started typing">{fmtDubai(visitor.first_seen_at)}</Row>
+                  <Row label="Saves while typing">{String(visitor.update_count)}</Row>
+                </dl>
+              </CardContent>
+            </Card>
+          ) : null}
 
           <Card>
             <CardHeader>
