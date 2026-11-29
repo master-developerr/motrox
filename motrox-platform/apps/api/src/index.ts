@@ -1,11 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import type { LeadRow } from '@motrox/shared';
 import { createApp, type Deps } from './app';
+import { runKeepAlive } from './keepalive';
 
 export interface Env {
   SUPABASE_URL: string;
   SUPABASE_SECRET_KEY: string; // Worker secret. Never in the website or admin.
   TURNSTILE_SECRET_KEY?: string; // Worker secret
+  HEALTHCHECK_KEEPALIVE_URL?: string; // Worker secret: Healthchecks.io ping address for the daily keep-alive
   ALLOWED_ORIGINS: string; // comma-separated exact origins
   LEAD_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
 }
@@ -60,5 +62,18 @@ function buildDeps(env: Env): Deps {
 export default {
   fetch(request: Request, env: Env): Response | Promise<Response> {
     return createApp(buildDeps(env)).fetch(request, env);
+  },
+
+  // Daily cron (see wrangler.toml): one database read so the free project never pauses for inactivity.
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const deps = buildDeps(env);
+    ctx.waitUntil(
+      runKeepAlive({
+        checkDb: deps.checkDb,
+        pingUrl: env.HEALTHCHECK_KEEPALIVE_URL,
+        fetch: (url, init) => fetch(url, init),
+        log: (event) => console.log(JSON.stringify(event)),
+      }),
+    );
   },
 };

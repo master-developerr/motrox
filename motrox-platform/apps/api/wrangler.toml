@@ -16,8 +16,11 @@ namespace_id = "1001"
   limit = 10
   period = 60
 
-# Secrets (set with `wrangler secret put`, never in this file):
-#   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY
+# Daily keep-alive at 03:17 UTC (07:17 Dubai): one database read, then a ping to Healthchecks.io.
+[triggers]
+crons = ["17 3 * * *"]
 
-# Cron triggers (keep-alive) are added in Phase 8.
+# Secrets (set with `wrangler secret put`, never in this file):
+#   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY, HEALTHCHECK_KEEPALIVE_URL
+
 # R2 bindings (lead inbox, backups) are added in Phase 14, once R2 is enabled.

@@ -228,3 +228,22 @@ describe('health, CORS and routing', () => {
     expect(await res.json()).toEqual({ ok: false, code: 'not_found' });
   });
 });
+
+describe('security headers', () => {
+  it('sets them on success, errors and unknown routes', async () => {
+    const { app } = setup();
+    const responses = [
+      await app.request('/api/v1/health'),
+      await app.request('/nope'),
+      await post(app, '{not json'),
+      await app.request('/api/v1/leads', { method: 'POST', body: body(), headers: { Origin: 'https://evil.example' } }),
+    ];
+    for (const res of responses) {
+      expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(res.headers.get('X-Frame-Options')).toBe('DENY');
+      expect(res.headers.get('Referrer-Policy')).toBe('no-referrer');
+      expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+      expect(res.headers.get('Strict-Transport-Security')).toContain('max-age=');
+    }
+  });
+});
