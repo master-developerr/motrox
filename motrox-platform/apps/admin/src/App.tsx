@@ -1,0 +1,37 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { Refine } from '@refinedev/core';
+import { dataProvider } from '@refinedev/supabase';
+import routerProvider from '@refinedev/react-router';
+import { supabase } from './lib/supabase';
+import { accessControlProvider, authProvider } from './providers/auth';
+import { Dashboard } from './pages/Dashboard';
+import { Login } from './pages/Login';
+import { MfaChallenge } from './pages/MfaChallenge';
+import { MfaEnroll } from './pages/MfaEnroll';
+import { NoAccess } from './pages/NoAccess';
+import { SetPassword } from './pages/SetPassword';
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Refine
+        dataProvider={dataProvider(supabase)}
+        authProvider={authProvider}
+        accessControlProvider={accessControlProvider}
+        routerProvider={routerProvider}
+        resources={[{ name: 'leads' }, { name: 'staff' }, { name: 'audit_logs' }]}
+        options={{ disableTelemetry: true, syncWithLocation: true }}
+      >
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/set-password" element={<SetPassword />} />
+          <Route path="/mfa" element={<MfaChallenge />} />
+          <Route path="/mfa/enroll" element={<MfaEnroll />} />
+          <Route path="/no-access" element={<NoAccess />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Refine>
+    </BrowserRouter>
+  );
+}

@@ -142,6 +142,57 @@ describe('POST /api/v1/leads', () => {
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
+  it('a retry after a database error stores exactly one lead', async () => {
+    let down = true;
+    const { app, stored } = setup({
+      createLead: async (row) => {
+        if (down) throw new Error('db down');
+        stored.set(row.idempotency_key_hash, { reference: row.client_reference });
+        return { reference: row.client_reference, inserted: true };
+      },
+    });
+    expect((await post(app, body())).status).toBe(503);
+    expect(stored.size).toBe(0);
+    down = false;
+    const retry = await post(app, body());
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toMatchObject({ ok: true, reference: 'MX-6F1C2F3A' });
+    expect(stored.size).toBe(1);
+  });
+
+  it('a retry after a timeout whose write did commit returns the same reference, no second row', async () => {
+    const stored = new Map<string, string>();
+    let slow = true;
+    const { app } = setup({
+      createLead: async (row) => {
+        if (slow) {
+          stored.set(row.idempotency_key_hash, row.client_reference);
+          return new Promise(() => {});
+        }
+        const existing = stored.get(row.idempotency_key_hash);
+        if (existing) return { reference: existing, inserted: false };
+        stored.set(row.idempotency_key_hash, row.client_reference);
+        return { reference: row.client_reference, inserted: true };
+      },
+    });
+    expect((await post(app, body())).status).toBe(503);
+    slow = false;
+    const retry = await post(app, body());
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ ok: true, reference: 'MX-6F1C2F3A', duplicate_request: true });
+    expect(stored.size).toBe(1);
+  });
+
+  it('failures are logged by outcome code only', async () => {
+    const err = setup({ createLead: async () => { throw new Error('boom'); } });
+    await post(err.app, body());
+    const slow = setup({ createLead: () => new Promise(() => {}) });
+    await post(slow.app, body());
+    expect(err.logs.at(-1)).toMatchObject({ status: 503, outcome: 'db_error' });
+    expect(slow.logs.at(-1)).toMatchObject({ status: 503, outcome: 'db_timeout' });
+    expect(JSON.stringify([...err.logs, ...slow.logs])).not.toMatch(/John|971501234567|boom/);
+  });
+
   it('logs request id and outcome only, never personal data', async () => {
     const { app, logs } = setup();
     await post(app, body({ name: 'Secret Person', phone: '+971509999999', email: 'a@b.co', message: 'private' }));
