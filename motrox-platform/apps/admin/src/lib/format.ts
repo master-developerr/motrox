@@ -1,0 +1,68 @@
+// Pure helpers for the lead screens. No browser or network access, so they are unit-tested.
+
+export type LeadStatus = 'new' | 'contacted' | 'closed';
+export const STATUSES: LeadStatus[] = ['new', 'contacted', 'closed'];
+export const STATUS_LABEL: Record<LeadStatus, string> = { new: 'New', contacted: 'Contacted', closed: 'Closed' };
+
+const TZ = 'Asia/Dubai';
+
+export function fmtDubai(iso: string | null | undefined, withTime = true): string {
+  if (!iso) return '–';
+  return new Date(iso).toLocaleString('en-GB', {
+    timeZone: TZ,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
+}
+
+// Characters that would break out of a PostgREST "or" filter, or act as wildcards, are removed
+// before the search text is put into the query.
+export function cleanTerm(raw: string): string {
+  return raw.replace(/[,()*%\\"'`;:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
+// One search box for name, email, reference (MX-...) and phone digits.
+export function buildSearchOr(raw: string): string | null {
+  const term = cleanTerm(raw);
+  if (!term) return null;
+  const parts = [`name.ilike.%${term}%`, `email.ilike.%${term}%`, `client_reference.ilike.%${term}%`];
+  const digits = term.replace(/\D/g, '');
+  if (digits.length >= 3 && /^[\d\s+()-]+$/.test(raw.trim())) parts.push(`phone_digits.ilike.%${digits}%`);
+  return parts.join(',');
+}
+
+export function buildSourceOr(raw: string): string | null {
+  const term = cleanTerm(raw);
+  if (!term) return null;
+  return [`utm_campaign.ilike.%${term}%`, `utm_source.ilike.%${term}%`, `utm_medium.ilike.%${term}%`].join(',');
+}
+
+// Number for wa.me links: international digits only. A UAE local number (05x...) gets 971.
+export function whatsappNumber(phone: string): string | null {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 7) return null;
+  const t = phone.trim();
+  if (t.startsWith('+')) return digits;
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.startsWith('0')) return `971${digits.slice(1)}`;
+  return digits;
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+// A date range picked in Dubai time, as UTC-safe bounds: from 00:00 of the first day up to
+// (not including) 00:00 of the day after the last.
+export function dubaiRange(from?: string | null, to?: string | null): { gte?: string; lt?: string } {
+  const out: { gte?: string; lt?: string } = {};
+  if (from && ISO_DAY.test(from)) out.gte = `${from}T00:00:00+04:00`;
+  if (to && ISO_DAY.test(to)) {
+    const [y, m, d] = to.split('-').map(Number) as [number, number, number];
+    const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+    out.lt = `${next}T00:00:00+04:00`;
+  }
+  return out;
+}
+
+export const PAGE_SIZE = 25;

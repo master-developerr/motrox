@@ -43,8 +43,9 @@ export function AppShell({ identity, children }: { identity: Identity; children:
               <img src="/logo-reversed.webp" alt="Motrox" className="h-7 w-auto" />
               <span className="hidden font-display text-xs font-semibold uppercase tracking-[.3em] text-alloy sm:inline">Admin</span>
             </div>
-            <nav className="flex items-center gap-1" aria-label="Main">
+            <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Main">
               <NavLink to="/" end className={link}>Dashboard</NavLink>
+              <NavLink to="/leads" className={link}>Enquiries</NavLink>
               {isOwner ? (
                 <NavLink to="/requests" className={link}>
                   Requests
@@ -56,6 +57,7 @@ export function AppShell({ identity, children }: { identity: Identity; children:
                 </NavLink>
               ) : null}
               <NavLink to="/team" className={link}>Team</NavLink>
+              <NavLink to="/activity" className={link}>Activity</NavLink>
             </nav>
           </div>
           <div className="flex items-center gap-4">

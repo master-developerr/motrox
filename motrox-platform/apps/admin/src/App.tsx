@@ -4,7 +4,10 @@ import { dataProvider } from '@refinedev/supabase';
 import routerProvider from '@refinedev/react-router';
 import { supabase } from './lib/supabase';
 import { accessControlProvider, authProvider } from './providers/auth';
+import { Activity } from './pages/Activity';
 import { Dashboard } from './pages/Dashboard';
+import { LeadDetail } from './pages/LeadDetail';
+import { Leads } from './pages/Leads';
 import { Login } from './pages/Login';
 import { MfaChallenge } from './pages/MfaChallenge';
 import { MfaEnroll } from './pages/MfaEnroll';
@@ -31,6 +34,9 @@ export default function App() {
           <Route path="/mfa" element={<MfaChallenge />} />
           <Route path="/mfa/enroll" element={<MfaEnroll />} />
           <Route path="/no-access" element={<NoAccess />} />
+          <Route path="/leads" element={<Leads />} />
+          <Route path="/leads/:id" element={<LeadDetail />} />
+          <Route path="/activity" element={<Activity />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/team" element={<Team />} />
           <Route path="*" element={<Navigate to="/" replace />} />

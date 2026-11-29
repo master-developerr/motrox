@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { buildSearchOr, buildSourceOr, cleanTerm, dubaiRange, fmtDubai, whatsappNumber } from './format';
+
+describe('search', () => {
+  it('searches name, email and reference for a plain word', () => {
+    expect(buildSearchOr('smith')).toBe('name.ilike.%smith%,email.ilike.%smith%,client_reference.ilike.%smith%');
+  });
+
+  it('adds phone digits when the text looks like a phone number', () => {
+    const q = buildSearchOr('+971 50 123');
+    expect(q).toContain('phone_digits.ilike.%97150123%');
+  });
+
+  it('does not search phone digits for a name that contains a few digits', () => {
+    expect(buildSearchOr('bmw x5')).not.toContain('phone_digits');
+  });
+
+  it('finds a reference typed as MX-...', () => {
+    expect(buildSearchOr('mx-95755289')).toContain('client_reference.ilike.%mx-95755289%');
+  });
+
+  it('returns null for empty or whitespace-only input', () => {
+    expect(buildSearchOr('   ')).toBeNull();
+    expect(buildSearchOr('')).toBeNull();
+  });
+
+  it('strips characters that could break out of the filter', () => {
+    const q = buildSearchOr('a),status.eq.closed,(b')!;
+    expect(q.split(',').length).toBe(3);
+    expect(cleanTerm('a),status.eq.closed,(b')).not.toMatch(/[(),]/);
+    // what is left is plain text inside one value, not a new filter
+    expect(q.startsWith('name.ilike.%a status.eq.closed b%,')).toBe(true);
+  });
+
+  it('caps the length of the search text', () => {
+    expect(cleanTerm('x'.repeat(500)).length).toBe(60);
+  });
+
+  it('builds a source filter over campaign, source and medium', () => {
+    expect(buildSourceOr('google')).toBe('utm_campaign.ilike.%google%,utm_source.ilike.%google%,utm_medium.ilike.%google%');
+    expect(buildSourceOr('')).toBeNull();
+  });
+});
+
+describe('whatsappNumber', () => {
+  it('keeps an international number', () => {
+    expect(whatsappNumber('+971 50 123 4567')).toBe('971501234567');
+  });
+  it('turns a UAE local number into an international one', () => {
+    expect(whatsappNumber('050 123 4567')).toBe('971501234567');
+  });
+  it('handles a 00 prefix', () => {
+    expect(whatsappNumber('00971501234567')).toBe('971501234567');
+  });
+  it('returns null for something that is not a phone number', () => {
+    expect(whatsappNumber('abc')).toBeNull();
+    expect(whatsappNumber('12-34')).toBeNull();
+  });
+});
+
+describe('dubaiRange', () => {
+  it('uses Dubai midnight for the start and the day after the end', () => {
+    expect(dubaiRange('2026-11-29', '2026-11-30')).toEqual({
+      gte: '2026-11-29T00:00:00+04:00',
+      lt: '2026-12-01T00:00:00+04:00',
+    });
+  });
+  it('rolls over a month and a year end', () => {
+    expect(dubaiRange(null, '2026-12-31').lt).toBe('2027-01-01T00:00:00+04:00');
+  });
+  it('ignores anything that is not a plain date', () => {
+    expect(dubaiRange('29/11/2026', "2026-11-30'; drop table")).toEqual({});
+    expect(dubaiRange()).toEqual({});
+  });
+});
+
+describe('fmtDubai', () => {
+  it('shows Dubai time (UTC+4)', () => {
+    expect(fmtDubai('2026-11-29T20:30:00Z')).toContain('30 Nov 2026');
+    expect(fmtDubai('2026-11-29T20:30:00Z')).toContain('00:30');
+  });
+  it('shows a dash when there is no time', () => {
+    expect(fmtDubai(null)).toBe('–');
+  });
+});
