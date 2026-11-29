@@ -1,0 +1,64 @@
+import { createClient } from '@supabase/supabase-js';
+import type { LeadRow } from '@motrox/shared';
+import { createApp, type Deps } from './app';
+
+export interface Env {
+  SUPABASE_URL: string;
+  SUPABASE_SECRET_KEY: string; // Worker secret. Never in the website or admin.
+  TURNSTILE_SECRET_KEY?: string; // Worker secret
+  ALLOWED_ORIGINS: string; // comma-separated exact origins
+  LEAD_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+}
+
+function buildDeps(env: Env): Deps {
+  const db = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  return {
+    allowedOrigins: env.ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+
+    async createLead(row: LeadRow) {
+      const { data, error } = await db.rpc('create_lead', { p: row });
+      if (error) throw new Error(error.code ?? 'db_error'); // message may hold details: never forwarded
+      const first = Array.isArray(data) ? data[0] : data;
+      if (!first) throw new Error('empty_result');
+      return { reference: first.out_reference as string, inserted: first.out_inserted as boolean };
+    },
+
+    async verifyTurnstile(token, ip) {
+      if (!env.TURNSTILE_SECRET_KEY || !token) return 'missing';
+      const form = new FormData();
+      form.append('secret', env.TURNSTILE_SECRET_KEY);
+      form.append('response', token);
+      if (ip) form.append('remoteip', ip);
+      const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        body: form,
+      });
+      const body = (await res.json()) as { success?: boolean };
+      return body.success ? 'pass' : 'fail';
+    },
+
+    async rateLimit(key) {
+      if (!env.LEAD_LIMITER) return true; // not configured (local dev)
+      const { success } = await env.LEAD_LIMITER.limit({ key });
+      return success;
+    },
+
+    async checkDb() {
+      const { error } = await db.from('staff').select('user_id').limit(1);
+      return !error;
+    },
+
+    log(event) {
+      console.log(JSON.stringify(event)); // request id, route, status, outcome, latency only
+    },
+  };
+}
+
+export default {
+  fetch(request: Request, env: Env): Response | Promise<Response> {
+    return createApp(buildDeps(env)).fetch(request, env);
+  },
+};

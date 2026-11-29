@@ -1,0 +1,230 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { LeadRow } from '@motrox/shared';
+import { createApp, type Deps, type LogEvent } from './app';
+
+const ORIGIN = 'https://motrox.vercel.app';
+const KEY = '6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10';
+
+function setup(over: Partial<Deps> = {}) {
+  const logs: LogEvent[] = [];
+  const stored = new Map<string, { reference: string }>();
+  const createLead = vi.fn(async (row: LeadRow) => {
+    const existing = stored.get(row.idempotency_key_hash);
+    if (existing) return { reference: existing.reference, inserted: false };
+    stored.set(row.idempotency_key_hash, { reference: row.client_reference });
+    return { reference: row.client_reference, inserted: true };
+  });
+  const deps: Deps = {
+    allowedOrigins: [ORIGIN],
+    createLead,
+    verifyTurnstile: async () => 'pass',
+    rateLimit: async () => true,
+    checkDb: async () => true,
+    log: (e) => logs.push(e),
+    dbTimeoutMs: 50,
+    ...over,
+  };
+  return { app: createApp(deps), createLead, logs, stored };
+}
+
+const body = (over: Record<string, unknown> = {}) =>
+  JSON.stringify({ name: 'John Smith', phone: '+971501234567', idempotency_key: KEY, ...over });
+
+const post = (app: ReturnType<typeof createApp>, b: string, headers: Record<string, string> = {}) =>
+  app.request('/api/v1/leads', {
+    method: 'POST',
+    body: b,
+    headers: { Origin: ORIGIN, 'Content-Type': 'text/plain;charset=UTF-8', ...headers },
+  });
+
+describe('POST /api/v1/leads', () => {
+  it('stores a valid lead and returns the derived reference', async () => {
+    const { app, createLead } = setup();
+    const res = await post(app, body({ car: 'BMW X5', service: 'Brake service' }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ ok: true, reference: 'MX-6F1C2F3A', stored: 'database' });
+    expect(createLead).toHaveBeenCalledOnce();
+    expect(createLead.mock.calls[0]![0]).toMatchObject({ vehicle: 'BMW X5', service_requested: 'Brake service' });
+  });
+
+  it('accepts the minimum the browser accepts (name + phone only)', async () => {
+    const { app } = setup();
+    expect((await post(app, body())).status).toBe(201);
+  });
+
+  it('a retry with the same key creates one row and answers 200', async () => {
+    const { app, stored } = setup();
+    await post(app, body());
+    const again = await post(app, body());
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ duplicate_request: true, reference: 'MX-6F1C2F3A' });
+    expect(stored.size).toBe(1);
+  });
+
+  it('rejects a missing name or short phone with field names only', async () => {
+    const { app } = setup();
+    const r1 = await post(app, body({ name: '' }));
+    expect(r1.status).toBe(422);
+    expect(await r1.json()).toEqual({ ok: false, code: 'validation_failed', fields: ['name'] });
+    const r2 = await post(app, body({ phone: '12' }));
+    expect(((await r2.json()) as { fields: string[] }).fields).toEqual(['phone']);
+  });
+
+  it('never rejects an odd email or over-long text', async () => {
+    const { app, createLead } = setup();
+    const res = await post(app, body({ email: 'not-an-email', message: 'x'.repeat(9000) }));
+    expect(res.status).toBe(201);
+    expect(createLead.mock.calls[0]![0].message).toHaveLength(4000);
+  });
+
+  it('rejects an invalid JSON body', async () => {
+    const { app } = setup();
+    expect((await post(app, '{nope')).status).toBe(400);
+  });
+
+  it('rejects unknown and missing origins', async () => {
+    const { app, createLead } = setup();
+    expect((await post(app, body(), { Origin: 'https://evil.example' })).status).toBe(403);
+    const noOrigin = await app.request('/api/v1/leads', { method: 'POST', body: body() });
+    expect(noOrigin.status).toBe(403);
+    expect(createLead).not.toHaveBeenCalled();
+  });
+
+  it('rejects oversized bodies', async () => {
+    const { app } = setup();
+    expect((await post(app, body({ message: 'x'.repeat(20000) }))).status).toBe(413);
+  });
+
+  it('returns 429 when rate limited', async () => {
+    const { app, createLead } = setup({ rateLimit: async () => false });
+    expect((await post(app, body())).status).toBe(429);
+    expect(createLead).not.toHaveBeenCalled();
+  });
+
+  it('honeypot: looks like success but stores nothing', async () => {
+    const { app, createLead } = setup();
+    const res = await post(app, body({ 'bot-field': 'I am a bot' }));
+    expect(res.status).toBe(201);
+    expect(createLead).not.toHaveBeenCalled();
+  });
+
+  it('turnstile failure or absence still stores the lead, marked unverified', async () => {
+    for (const verify of [async () => 'fail' as const, async () => 'missing' as const]) {
+      const { app, createLead } = setup({ verifyTurnstile: verify });
+      expect((await post(app, body())).status).toBe(201);
+      expect(createLead.mock.calls[0]![0].verification).toBe('unverified');
+    }
+    const ok = setup();
+    await post(ok.app, body({ turnstile_token: 't' }));
+    expect(ok.createLead.mock.calls[0]![0].verification).toBe('verified');
+  });
+
+  it('a throwing turnstile check never blocks the lead', async () => {
+    const { app } = setup({ verifyTurnstile: async () => { throw new Error('network'); } });
+    expect((await post(app, body())).status).toBe(201);
+  });
+
+  it('database error returns 503 and never claims success', async () => {
+    const { app } = setup({ createLead: async () => { throw new Error('boom: secret details'); } });
+    const res = await post(app, body());
+    expect(res.status).toBe(503);
+    const text = await res.text();
+    expect(text).not.toContain('boom');
+    expect(JSON.parse(text)).toMatchObject({ ok: false, code: 'db_error' });
+  });
+
+  it('database timeout returns 503 quickly', async () => {
+    const { app } = setup({ createLead: () => new Promise(() => {}) });
+    const t = Date.now();
+    const res = await post(app, body());
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { code: string }).code).toBe('db_timeout');
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
+  it('a retry after a database error stores exactly one lead', async () => {
+    let down = true;
+    const { app, stored } = setup({
+      createLead: async (row) => {
+        if (down) throw new Error('db down');
+        stored.set(row.idempotency_key_hash, { reference: row.client_reference });
+        return { reference: row.client_reference, inserted: true };
+      },
+    });
+    expect((await post(app, body())).status).toBe(503);
+    expect(stored.size).toBe(0);
+    down = false;
+    const retry = await post(app, body());
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toMatchObject({ ok: true, reference: 'MX-6F1C2F3A' });
+    expect(stored.size).toBe(1);
+  });
+
+  it('a retry after a timeout whose write did commit returns the same reference, no second row', async () => {
+    const stored = new Map<string, string>();
+    let slow = true;
+    const { app } = setup({
+      createLead: async (row) => {
+        if (slow) {
+          stored.set(row.idempotency_key_hash, row.client_reference);
+          return new Promise(() => {});
+        }
+        const existing = stored.get(row.idempotency_key_hash);
+        if (existing) return { reference: existing, inserted: false };
+        stored.set(row.idempotency_key_hash, row.client_reference);
+        return { reference: row.client_reference, inserted: true };
+      },
+    });
+    expect((await post(app, body())).status).toBe(503);
+    slow = false;
+    const retry = await post(app, body());
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ ok: true, reference: 'MX-6F1C2F3A', duplicate_request: true });
+    expect(stored.size).toBe(1);
+  });
+
+  it('failures are logged by outcome code only', async () => {
+    const err = setup({ createLead: async () => { throw new Error('boom'); } });
+    await post(err.app, body());
+    const slow = setup({ createLead: () => new Promise(() => {}) });
+    await post(slow.app, body());
+    expect(err.logs.at(-1)).toMatchObject({ status: 503, outcome: 'db_error' });
+    expect(slow.logs.at(-1)).toMatchObject({ status: 503, outcome: 'db_timeout' });
+    expect(JSON.stringify([...err.logs, ...slow.logs])).not.toMatch(/John|971501234567|boom/);
+  });
+
+  it('logs request id and outcome only, never personal data', async () => {
+    const { app, logs } = setup();
+    await post(app, body({ name: 'Secret Person', phone: '+971509999999', email: 'a@b.co', message: 'private' }));
+    const line = JSON.stringify(logs);
+    for (const s of ['Secret Person', '509999999', 'a@b.co', 'private']) expect(line).not.toContain(s);
+    expect(logs[0]).toMatchObject({ route: '/api/v1/leads', status: 201, outcome: 'created' });
+    expect(Object.keys(logs[0]!).sort()).toEqual(['ms', 'outcome', 'request_id', 'route', 'status']);
+  });
+});
+
+describe('health, CORS and routing', () => {
+  it('health is ok with a database and 503 without', async () => {
+    const up = await setup().app.request('/api/v1/health');
+    expect(up.status).toBe(200);
+    expect(up.headers.get('Cache-Control')).toBe('no-store');
+    expect(await up.json()).toMatchObject({ ok: true, db: 'ok' });
+    const down = await setup({ checkDb: async () => false }).app.request('/api/v1/health');
+    expect(down.status).toBe(503);
+    expect(await down.json()).toMatchObject({ ok: false, db: 'down' });
+  });
+
+  it('allows CORS for the exact origin only, never a wildcard', async () => {
+    const { app } = setup();
+    const ok = await app.request('/api/v1/health', { headers: { Origin: ORIGIN } });
+    expect(ok.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+    const bad = await app.request('/api/v1/health', { headers: { Origin: 'https://evil.example' } });
+    expect(bad.headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+
+  it('unknown routes return a JSON 404', async () => {
+    const res = await setup().app.request('/nope');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ ok: false, code: 'not_found' });
+  });
+});

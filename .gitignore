@@ -1,0 +1,23 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.age
+*.sql.gz
+*.dump
+.dev.vars
+.dev.vars.*
+
+# Dependencies and build output
+node_modules/
+dist/
+.wrangler/
+.vite/
+coverage/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
