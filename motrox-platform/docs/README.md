@@ -2,8 +2,9 @@
 
 Added as each phase lands:
 
-- `api.md` (Phase 3): endpoints, error codes, field mapping
+
 - `operations.md` (Phase 8): keep-alive, uptime checks, encrypted backups, restore drill, alert tests
+- `api.md`: endpoints, error codes, field rules (written Nov 29, 2026)
 - `runbook.md` (Phase 12): deploy, rollback, rotate keys, restore
 - `tracking.md` (Phase 10): tags, events, conversions
 

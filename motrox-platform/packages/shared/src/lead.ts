@@ -24,6 +24,18 @@ export const CONTACT_PREF_MAP = {
 
 const digits = (v: string) => v.replace(/\D/g, '');
 
+/**
+ * Shorten a phone number to the database limit (40) without ever losing the number itself.
+ * Cutting at 40 characters is fine when the digits are within them. If the digits sit later
+ * (a very long note before the number), keep only a leading "+" and the digits, so the
+ * database rule of at least 7 digits still holds and the enquiry is never rejected.
+ */
+export function fitPhone(v: string): string {
+  const cut = v.slice(0, 40);
+  if (digits(cut).length >= 7) return cut;
+  return ((v.trimStart().startsWith('+') ? '+' : '') + digits(v)).slice(0, 40);
+}
+
 export const attributionInput = z
   .object({
     landing_page: optionalText(500),
@@ -52,7 +64,7 @@ export const leadInput = z.object({
     .string()
     .trim()
     .refine((v) => digits(v).length >= 7, 'Please add a number we can reach you on.')
-    .transform((v) => v.slice(0, 40)),
+    .transform(fitPhone),
   email: optionalText(255),
   car: optionalText(150),
   service: optionalText(120),

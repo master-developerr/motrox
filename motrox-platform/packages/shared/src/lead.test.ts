@@ -40,6 +40,24 @@ describe('leadInput accepts everything the website form accepts', () => {
   });
 });
 
+describe('very long phone numbers are shortened without losing the number', () => {
+  it('keeps the first 40 characters when the digits are inside them', () => {
+    const r = leadInput.parse({ ...base, phone: '+971 50 123 4567 ' + 'x'.repeat(60) });
+    expect(r.phone).toHaveLength(40);
+    expect(r.phone.startsWith('+971 50 123 4567')).toBe(true);
+  });
+  it('keeps the digits when they come after the first 40 characters', () => {
+    const r = leadInput.parse({ ...base, phone: 'call me on my other line: '.repeat(3) + '+971501234567' });
+    expect(r.phone.replace(/\D/g, '').length).toBeGreaterThanOrEqual(7);
+    expect(r.phone.length).toBeLessThanOrEqual(40);
+    expect(r.phone.startsWith('+')).toBe(false); // the "+" is only kept when the text starts with it
+  });
+  it('never ends with fewer than 7 digits, even with many "+" signs first', () => {
+    const r = leadInput.parse({ ...base, phone: '+'.repeat(60) + '1234567' });
+    expect(r.phone.replace(/\D/g, '').length).toBeGreaterThanOrEqual(7);
+  });
+});
+
 describe('reference and row mapping', () => {
   it('derives MX-XXXXXXXX from the key', () => {
     expect(referenceFromKey(KEY)).toBe('MX-6F1C2F3A');
