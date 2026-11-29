@@ -7,6 +7,7 @@ import { accessControlProvider, authProvider } from './providers/auth';
 import { Activity } from './pages/Activity';
 import { Dashboard } from './pages/Dashboard';
 import { Integrations } from './pages/Integrations';
+import { IntegrationsGuide } from './pages/IntegrationsGuide';
 import { LeadDetail } from './pages/LeadDetail';
 import { Leads } from './pages/Leads';
 import { Login } from './pages/Login';
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/activity" element={<Activity />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/integrations" element={<Integrations />} />
+          <Route path="/integrations/guide" element={<IntegrationsGuide />} />
           <Route path="/team" element={<Team />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

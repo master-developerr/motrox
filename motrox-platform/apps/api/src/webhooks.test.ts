@@ -1,14 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deliverBatch, isSafeWebhookUrl, signPayload, type ClaimedDelivery, type DeliverDeps } from './webhooks';
+import { Webhook } from 'standardwebhooks'; // the official reference implementation, used here only to check ours
+import { deliverBatch, isSafeWebhookUrl, messageId, signStandard, type ClaimedDelivery, type DeliverDeps } from './webhooks';
+
+// A secret in the standard format: "whsec_" + base64 of the key bytes.
+const SECRET = 'whsec_bW90cm94LXRlc3Qta2V5LTAxMjM0NTY3ODlhYmNkZWY=';
+const EVENT = '6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10';
 
 const delivery = (over: Partial<ClaimedDelivery> = {}): ClaimedDelivery => ({
   out_delivery_id: 1,
   out_attempts: 0,
   out_url: 'https://crm.example.com/hooks/motrox',
-  out_secret: 'whsec_testsecret',
-  out_event_uuid: '6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10',
+  out_secret: SECRET,
+  out_event_uuid: EVENT,
   out_event_type: 'lead.created',
-  out_payload: { id: '6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10', type: 'lead.created', data: { reference: 'MX-6F1C2F3A', name: 'Jo' } },
+  out_payload: { id: EVENT, type: 'lead.created', created_at: '2026-11-29T10:00:00.000Z', data: { reference: 'MX-6F1C2F3A', name: 'Jo' } },
   ...over,
 });
 
@@ -20,7 +25,7 @@ function setup(items: ClaimedDelivery[], send: (url: string, init: RequestInit) 
     claim: async () => items,
     complete: async (id, ok, status, error) => { completed.push({ id, ok, status, error }); },
     fetch: fetchMock,
-    now: () => 1_800_000_000_000,
+    now: () => Date.now(), // real time: the official verifier rejects old timestamps
     log: (e) => logs.push(e),
     timeoutMs: 50,
     ...over,
@@ -28,15 +33,80 @@ function setup(items: ClaimedDelivery[], send: (url: string, init: RequestInit) 
   return { deps, completed, logs, fetchMock };
 }
 
-describe('signature', () => {
-  it('is HMAC-SHA256 of "timestamp.body" with the endpoint secret (fixed vector made with Node\'s crypto)', async () => {
-    expect(await signPayload('whsec_x', 1_800_000_000, '{"a":1}')).toBe('f20d18d08da09ed70c7d90a4cc6242e6c8fd59c4145ce0c03a09fb20e01ef470');
+const headersOf = (init: RequestInit) => init.headers as Record<string, string>;
+
+describe('signature (Standard Webhooks v1)', () => {
+  it('matches a fixed vector made independently with Node crypto', async () => {
+    expect(await signStandard(SECRET, 'msg_abc', 1_800_000_000, '{"a":1}')).toBe('v1,D0ZQ+FWlSWpN4P9T95Mx4WH2u/yMCzNwJN3wPTEBBU4=');
   });
-  it('changes when the secret, time or body changes', async () => {
-    const base = await signPayload('s', 1, 'b');
-    expect(await signPayload('s2', 1, 'b')).not.toBe(base);
-    expect(await signPayload('s', 2, 'b')).not.toBe(base);
-    expect(await signPayload('s', 1, 'b2')).not.toBe(base);
+  it('changes when the secret, id, time or body changes', async () => {
+    const base = await signStandard(SECRET, 'msg_a', 1, 'b');
+    expect(await signStandard('whsec_' + btoa('another-key-another-key-12345678'), 'msg_a', 1, 'b')).not.toBe(base);
+    expect(await signStandard(SECRET, 'msg_b', 1, 'b')).not.toBe(base);
+    expect(await signStandard(SECRET, 'msg_a', 2, 'b')).not.toBe(base);
+    expect(await signStandard(SECRET, 'msg_a', 1, 'b2')).not.toBe(base);
+  });
+  it('the message id is "msg_" plus the event id, so it is the same on every retry', () => {
+    expect(messageId(EVENT)).toBe('msg_6f1c2f3a9b1e4c528f0b2a4d1c6e7f10');
+  });
+});
+
+describe('what is actually sent', () => {
+  it('is accepted by the official Standard Webhooks verifier', async () => {
+    const { deps, fetchMock } = setup([delivery()], () => new Response('ok', { status: 200 }));
+    await deliverBatch(deps);
+    const [, init] = fetchMock.mock.calls[0]!;
+    const verified = new Webhook(SECRET).verify(init.body as string, headersOf(init)) as { type: string; timestamp: string; data: { reference: string } };
+    expect(verified.type).toBe('lead.created');
+    expect(verified.timestamp).toBe('2026-11-29T10:00:00.000Z');
+    expect(verified.data.reference).toBe('MX-6F1C2F3A');
+  });
+
+  it('uses exactly the three standard headers, a JSON body of type, timestamp and data, and no redirects', async () => {
+    const { deps, fetchMock } = setup([delivery()], () => new Response('ok'));
+    await deliverBatch(deps);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    const h = headersOf(init);
+    expect(url).toBe('https://crm.example.com/hooks/motrox');
+    expect(h['webhook-id']).toBe('msg_6f1c2f3a9b1e4c528f0b2a4d1c6e7f10');
+    expect(h['webhook-timestamp']).toMatch(/^\d{10}$/);
+    expect(h['webhook-signature']).toMatch(/^v1,[A-Za-z0-9+/]+=*$/);
+    expect(h['Content-Type']).toBe('application/json');
+    expect(Object.keys(JSON.parse(init.body as string)).sort()).toEqual(['data', 'timestamp', 'type']);
+    expect(init.redirect).toBe('manual');
+    expect(h['X-Motrox-Signature']).toBeUndefined(); // the old, non-standard header is gone
+  });
+
+  it('a tampered body or an old timestamp is rejected by the official verifier', async () => {
+    const { deps, fetchMock } = setup([delivery()], () => new Response('ok'));
+    await deliverBatch(deps);
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(() => new Webhook(SECRET).verify((init.body as string).replace('Jo', 'Al'), headersOf(init))).toThrow();
+    const old = { ...headersOf(init), 'webhook-timestamp': String(Math.floor(Date.now() / 1000) - 3600) };
+    expect(() => new Webhook(SECRET).verify(init.body as string, old)).toThrow();
+  });
+
+  it('still works for secrets made before the standard format (hex text), which the standard libraries decode the same way', async () => {
+    const legacy = 'whsec_' + 'ab12'.repeat(16);
+    const { deps, fetchMock } = setup([delivery({ out_secret: legacy })], () => new Response('ok'));
+    await deliverBatch(deps);
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(() => new Webhook(legacy).verify(init.body as string, headersOf(init))).not.toThrow();
+  });
+
+  it('a retry carries the same message id', async () => {
+    const a = setup([delivery()], () => new Response('ok'));
+    const b = setup([delivery({ out_attempts: 3 })], () => new Response('ok'));
+    await deliverBatch(a.deps);
+    await deliverBatch(b.deps);
+    expect(headersOf(a.fetchMock.mock.calls[0]![1])['webhook-id']).toBe(headersOf(b.fetchMock.mock.calls[0]![1])['webhook-id']);
+  });
+
+  it('refuses to send with a secret that is not valid base64, and says so without leaking it', async () => {
+    const { deps, completed, fetchMock } = setup([delivery({ out_secret: 'whsec_***not base64***' })], () => new Response('ok'));
+    await deliverBatch(deps);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(completed[0]).toEqual({ id: 1, ok: false, status: null, error: 'invalid signing secret' });
   });
 });
 
@@ -55,29 +125,16 @@ describe('isSafeWebhookUrl', () => {
 });
 
 describe('deliverBatch', () => {
-  it('sends a signed POST and records success', async () => {
-    const { deps, completed, fetchMock } = setup([delivery()], () => new Response('ok', { status: 200 }));
-    const r = await deliverBatch(deps);
-    expect(r).toEqual({ claimed: 1, delivered: 1, failed: 0 });
-    expect(completed).toEqual([{ id: 1, ok: true, status: 200, error: null }]);
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('https://crm.example.com/hooks/motrox');
-    const h = init.headers as Record<string, string>;
-    expect(h['X-Motrox-Event']).toBe('lead.created');
-    expect(h['X-Motrox-Event-Id']).toBe('6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10');
-    expect(h['X-Motrox-Delivery']).toBe('1');
-    expect(h['X-Motrox-Timestamp']).toBe('1800000000');
-    // fixed vector: HMAC-SHA256("whsec_testsecret", "1800000000." + body), made with Node's crypto
-    expect(h['X-Motrox-Signature']).toBe('v1=b38d309cc636a1b4fff429305d3a00e32a25dc7642cd4a26b40b964488c28d24');
-    expect(init.redirect).toBe('manual');
-    expect(JSON.parse(init.body as string).data.reference).toBe('MX-6F1C2F3A');
+  it('records success for 2xx', async () => {
+    const { deps, completed } = setup([delivery()], () => new Response(null, { status: 204 }));
+    expect(await deliverBatch(deps)).toEqual({ claimed: 1, delivered: 1, failed: 0 });
+    expect(completed).toEqual([{ id: 1, ok: true, status: 204, error: null }]);
   });
 
-  it('treats any non-2xx answer as a failure to retry, and records the status', async () => {
-    for (const status of [301, 400, 404, 500, 503]) {
+  it('treats every non-2xx answer as a failure and records the status (410 is handled by the database)', async () => {
+    for (const status of [301, 400, 404, 410, 429, 500, 503]) {
       const { deps, completed } = setup([delivery()], () => new Response('no', { status }));
-      const r = await deliverBatch(deps);
-      expect(r.failed).toBe(1);
+      expect((await deliverBatch(deps)).failed).toBe(1);
       expect(completed[0]).toEqual({ id: 1, ok: false, status, error: `HTTP ${status}` });
     }
   });
@@ -125,16 +182,11 @@ describe('deliverBatch', () => {
     const { deps, logs } = setup([delivery()], () => new Response('ok'));
     await deliverBatch(deps);
     const text = JSON.stringify(logs);
-    expect(text).not.toContain('crm.example.com');
-    expect(text).not.toContain('whsec_');
-    expect(text).not.toContain('MX-6F1C2F3A');
-    expect(text).not.toContain('Jo');
+    for (const s of ['crm.example.com', 'whsec_', 'MX-6F1C2F3A', 'Jo']) expect(text).not.toContain(s);
   });
 
   it('still records an outcome when the sender throws unexpectedly', async () => {
-    const { deps, completed } = setup([delivery()], () => new Response('ok'), {
-      fetch: async () => { throw new Error('boom'); },
-    });
+    const { deps, completed } = setup([delivery()], () => new Response('ok'), { fetch: async () => { throw new Error('boom'); } });
     await deliverBatch(deps);
     expect(completed).toHaveLength(1);
     expect(completed[0]!.ok).toBe(false);

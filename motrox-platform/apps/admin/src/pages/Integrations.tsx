@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { HelpCircle } from 'lucide-react';
 import { Protected } from '../components/Protected';
 import { FormError } from '../components/AuthShell';
 import { Button } from '../components/ui/button';
@@ -156,9 +158,20 @@ function IntegrationsContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl">Integrations</h1>
+        <div className="flex items-center gap-3">
+          <h1 className="text-3xl">Integrations</h1>
+          <Link
+            to="/integrations/guide"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gunmetal transition-colors hover:bg-concrete hover:text-red focus-visible:outline-red"
+            title="How to connect a CRM: read the guide"
+            aria-label="How to connect a CRM: read the guide"
+          >
+            <HelpCircle className="h-6 w-6" aria-hidden />
+          </Link>
+        </div>
         <p className="mt-1 max-w-3xl text-gunmetal">
-          Send every new enquiry to a CRM or any tool that accepts webhooks (Zapier, Make, Zoho, HubSpot, Odoo, your own system). Saving an enquiry never waits for these: if a tool is down, its deliveries are retried and the enquiry is safe.
+          Send every new enquiry to a CRM or any tool that accepts webhooks (Zapier, Make, n8n, Zoho, HubSpot, Odoo, your own system). Saving an enquiry never waits for these: if a tool is down, its deliveries are retried and the enquiry is safe.{' '}
+          <Link to="/integrations/guide" className="font-medium text-red hover:underline">Not sure how? Read the step-by-step guide, or get an AI prompt</Link>.
         </p>
       </div>
 
@@ -277,7 +290,7 @@ function IntegrationsContent() {
       <Card>
         <CardHeader>
           <CardTitle>Delivery history</CardTitle>
-          <CardDescription>The latest 50. Failed deliveries were tried 8 times over about a day; press Retry once the receiving tool is fixed.</CardDescription>
+          <CardDescription>The latest 50. Failed deliveries were tried 10 times over about 3 days; press Retry once the receiving tool is fixed.</CardDescription>
         </CardHeader>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] text-left text-sm">
@@ -327,8 +340,8 @@ function IntegrationsContent() {
           <CardTitle>For the person setting up the receiver</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-gunmetal">
-          <p>Each delivery is a POST with a JSON body: <code>{'{ id, type, created_at, data }'}</code>. <code>id</code> is the same on every retry, so a receiver that stores it never records an enquiry twice. Answer with any 2xx within 8 seconds.</p>
-          <p>To check a message is genuine: compute HMAC-SHA256 of <code>timestamp + "." + raw body</code> with the signing secret, and compare it with the <code>X-Motrox-Signature</code> header (<code>v1=…</code>). Ignore messages whose <code>X-Motrox-Timestamp</code> is more than 5 minutes old. Tools like Zapier and Make usually do not need this check.</p>
+          <p>Messages follow the open <strong>Standard Webhooks</strong> specification: a POST with a JSON body <code>{'{ type, timestamp, data }'}</code> and the headers <code>webhook-id</code> (the same on every retry, so a receiver that stores it never records an enquiry twice), <code>webhook-timestamp</code> and <code>webhook-signature</code>. Answer with any 2xx within 15 seconds.</p>
+          <p>Tools like Zapier and Make do not need the signature check. A custom receiver should verify it with any Standard Webhooks library. <Link to="/integrations/guide#verify" className="font-medium text-red hover:underline">Code examples and the full guide</Link>.</p>
         </CardContent>
       </Card>
     </div>

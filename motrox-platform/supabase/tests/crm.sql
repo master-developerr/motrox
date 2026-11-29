@@ -50,8 +50,8 @@ grant execute on function public.t_check(text, boolean), public.t_denied(text), 
 -- the owner adds endpoints ----------------------------------------------------------------------------------
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal2"}', true);
-select public.t_check('owner adds an endpoint and gets a long random secret back',
-  (select out_secret like 'whsec_%' and length(out_secret) = 70
+select public.t_check('owner adds an endpoint and gets a standard secret back: whsec_ plus base64 of 32 random bytes',
+  (select out_secret like 'whsec_%' and length(decode(substr(out_secret, 7), 'base64')) = 32
      from public.create_webhook_endpoint('CRM A', 'https://crm.example.com/hook', array['lead.created', 'lead.status_changed'])));
 select public.t_check('owner adds a second endpoint that only wants new enquiries',
   (select out_id is not null from public.create_webhook_endpoint('CRM B', 'https://hooks.example.org/in', array['lead.created'])));
@@ -133,11 +133,11 @@ select public.t_check('...still waiting, 1 try, next attempt in the future', (se
   from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM B'));
 set local role service_role;
 select public.t_check('success is recorded', (select public.complete_webhook_delivery(d.id, true, 200, null)::text is not null from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM A' and d.state = 'pending' order by d.id limit 1));
-select public.t_check('after 8 failed tries a delivery is marked failed',
-  (select count(*) = 7 from (select public.complete_webhook_delivery(d.id, false, 503, 'HTTP 503')
-     from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id, generate_series(1, 7) g where e.name = 'CRM B') s));
+select public.t_check('after 10 failed tries a delivery is marked failed',
+  (select count(*) = 9 from (select public.complete_webhook_delivery(d.id, false, 503, 'HTTP 503')
+     from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id, generate_series(1, 9) g where e.name = 'CRM B') s));
 reset role;
-select public.t_check('...failed, 8 tries, error kept', (select state = 'failed' and attempts = 8 and last_error = 'HTTP 503'
+select public.t_check('...failed, 10 tries, error kept', (select state = 'failed' and attempts = 10 and last_error = 'HTTP 503'
   from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM B'));
 
 -- owner retries a failed one, sends a test, pauses, deletes ----------------------------------------------------
@@ -155,7 +155,7 @@ select public.t_check('owner sends a test event', not public.t_fails($$select pu
 select public.t_check('owner pauses CRM A', not public.t_fails($$select public.set_webhook_active(e.id, false) from public.webhook_endpoints e where e.name = 'CRM A'$$));
 select public.t_check('a test cannot be sent to a paused endpoint', public.t_fails($$select public.send_test_webhook(e.id) from public.webhook_endpoints e where e.name = 'CRM A'$$));
 select public.t_check('owner makes a new secret for CRM B (different, same length)',
-  (select length(public.rotate_webhook_secret(e.id)) = 70 from public.webhook_endpoints e where e.name = 'CRM B'));
+  (select public.rotate_webhook_secret(e.id) like 'whsec_%' and length(decode(substr(public.rotate_webhook_secret(e.id), 7), 'base64')) = 32 from public.webhook_endpoints e where e.name = 'CRM B'));
 reset role;
 select public.t_check('the test event was queued for CRM A', (select count(*) = 1 from public.webhook_deliveries d join public.outbox_events o on o.id = d.event_id where o.event_type = 'test.ping'));
 select public.t_check('CRM A is now paused', (select count(*) = 1 from public.webhook_endpoints where name = 'CRM A' and not is_active));
@@ -177,6 +177,16 @@ reset role;
 select public.t_check('...the enquiry is there and just has no event', (select count(*) = 1 from public.leads where client_reference = 'MX-C0000003')
   and (select count(*) = 0 from public.outbox_events where lead_reference = 'MX-C0000003'));
 alter table public.outbox_events drop constraint t_boom;
+
+-- 410 Gone switches the endpoint off (Standard Webhooks) ------------------------------------------------------
+set local role service_role;
+select public.t_check('a 410 answer fails the delivery for good and switches the endpoint off',
+  (select public.complete_webhook_delivery(d.id, false, 410, 'HTTP 410')::text is not null
+     from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM B' and d.state = 'pending' limit 1));
+reset role;
+select public.t_check('...the delivery is failed with the 410 note, and CRM B is paused',
+  (select count(*) = 1 from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id
+     where e.name = 'CRM B' and d.last_status = 410 and d.state = 'failed' and not e.is_active));
 
 -- deleting an endpoint removes its deliveries ----------------------------------------------------------------
 set local role authenticated;
