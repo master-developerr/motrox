@@ -6,5 +6,17 @@ window.MOTROX_CONFIG = {
   turnstileSiteKey: '',
   /* Save what a visitor has typed (phone or email, plus the rest) as they type, even if they never press send.
      Set to false to switch it off. The privacy policy must say this is done (see FINAL BUILD PLAN, Phase 9b). */
-  liveCapture: true
+  liveCapture: true,
+  /* Visitor measurement (assets/js/tracking.js). Everything here is public. A tool with an empty id is simply off.
+     Nothing loads until the visitor presses Accept on the cookie choice. */
+  tracking: {
+    gtmId: 'GTM-PM725FTC',        /* Google Tag Manager: loads Google Analytics and Google Ads from inside the container */
+    posthogKey: '',               /* PostHog project key (starts with phc_) */
+    posthogHost: 'https://eu.i.posthog.com', /* use https://us.i.posthog.com if the project is in the US region */
+    clarityId: '',                /* Microsoft Clarity project id */
+    /* Google tags run only on the real address, so test visits never reach the Analytics or Ads numbers. */
+    gtmHosts: ['www.motroxauto.ae', 'motroxauto.ae'],
+    /* PostHog and Clarity may also run on the preview address while testing. */
+    hosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app']
+  }
 };

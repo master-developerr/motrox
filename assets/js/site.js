@@ -369,6 +369,8 @@
   function pendingAdd(item){ pendingSave(pendingList().filter(function(i){ return i&&i.key!==item.key; }).concat([item])); }
   function pendingRemove(key){ pendingSave(pendingList().filter(function(i){ return i&&i.key!==key; })); }
 
+  /* Visitor measurement (assets/js/tracking.js). Never throws, never waits, never changes what the form does; it only passes allow-listed facts. */
+  function trk(name,props){ try{ if(window.mxTrack) window.mxTrack(name,props); }catch(err){} }
   function post(payload){
     if(!API) return Promise.reject(new Error('no api'));
     return fetch(API+'/leads',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)})
@@ -439,12 +441,14 @@
   }
   $$('form[data-inquiry]').forEach(function(form){
     var status=form.querySelector('.form-status'), btn=form.querySelector('button[type=submit]');
+    var variant=form.id==='dlg-form'?'dialog':'inline';
     function check(){
-      var ok=true;
+      var ok=true, badNames=[];
       $$('[required]',form).forEach(function(inp){
         var f=inp.closest('.field'), bad=!inp.value.trim() || (inp.type==='email'&&inp.value&&!/^\S+@\S+\.\S+$/.test(inp.value)) || (inp.type==='tel'&&inp.value.replace(/\D/g,'').length<7);
-        if(f) f.classList.toggle('bad',bad); if(bad&&ok){ inp.focus(); ok=false; }
+        if(f) f.classList.toggle('bad',bad); if(bad&&ok){ inp.focus(); ok=false; } if(bad&&inp.name) badNames.push(inp.name);
       });
+      if(!ok) trk('enquiry_form_validation_error',{fields:badNames,form_variant:variant});
       return ok;
     }
     form.addEventListener('input',function(e){ var f=e.target.closest('.field'); if(f&&f.classList.contains('bad')) f.classList.remove('bad'); });
@@ -464,7 +468,9 @@
       var done=function(){ form.__sending=false; btn.disabled=false; btn.innerHTML=label; };
       status.className='form-status ok';
       status.innerHTML='WhatsApp is opening with your details. Press send there and an advisor will reply with a time and a price. <a href="'+url+'" target="_blank" rel="noopener">Didn’t open? Tap here</a>.';
+      trk('generate_lead',{form_variant:variant,service_label:fd.get('service')||'',contact_pref:fd.get('contact_pref')||''});
       var save=saveInquiry(fd,form); /* keepalive: the copy is still sent if the page hands over to WhatsApp */
+      save.then(function(){ trk('enquiry_saved',{outcome:'saved',form_variant:variant}); },function(err){ var m=String(err&&err.message); trk('enquiry_save_failed',{outcome:m==='slow'?'slow':/^[0-9]+$/.test(m)?'http_'+m:'network',form_variant:variant}); });
       /* exactly one hand-off to WhatsApp:
          phones go straight to the app in this tab (window.open there can launch the app AND report "blocked", which caused a second redirect);
          computers open WhatsApp Web in a new tab, and if that is blocked the "Tap here" link is the only fallback */
