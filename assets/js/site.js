@@ -401,9 +401,72 @@
     var s=d.createElement('script'); s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async=true; s.onload=draw; d.head.appendChild(s);
   }
 
+  /* ---------- Input validation (browser side) ----------
+     Helps the visitor fix a typo before sending. It is not the security layer: the server and the database check everything
+     again, and the server accepts anything that passes here, so a real enquiry is never turned away after WhatsApp opens.
+     Rules are deliberately forgiving: names in any language, phone numbers in any common layout. */
+  var LETTER; try{ LETTER=new RegExp('\\p{L}','u'); }catch(err){ LETTER=/[A-Za-zÀ-ɏ؀-ۿ]/; }
+  var HIDDEN_CHARS=/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏‪-‮⁦-⁩﻿]/g;
+  var EMAIL_RE=/^[^\s@<>()\[\]\\,;:"]+@[^\s@<>()\[\]\\,;:"]+\.[^\s@<>()\[\]\\,;:"]{2,}$/;
+  var V={
+    /* removes control and invisible direction characters, then trims */
+    clean:function(s){ return String(s==null?'':s).replace(HIDDEN_CHARS,'').trim(); },
+    name:function(v){
+      if(!v) return 'Please add your name.';
+      if(v.length<2||!LETTER.test(v)) return 'Please enter your name, using letters.';
+      if(/[<>]|https?:|www\./i.test(v)) return 'Please enter just your name.';
+      return '';
+    },
+    phone:function(v){
+      var digits=v.replace(/\D/g,'');
+      if(digits.length<7) return 'Please add a number we can reach you on.';
+      if(!/^\+?[0-9\s().\-]+$/.test(v)) return 'Use digits only, for example +971 50 123 4567.';
+      if(digits.length>15) return 'That number is too long. Please check it.';
+      return '';
+    },
+    email:function(v,form){
+      if(!v){ var pref=form&&form.querySelector('input[name=contact_pref]:checked'); return pref&&pref.value==='Email'?'Add your email, or choose another way to reach you.':''; }
+      if(v.length>255||!EMAIL_RE.test(v)||v.indexOf('..')>-1) return 'Please check your email address.';
+      return '';
+    },
+    car:function(v){ return /[<>]/.test(v)||v.length>150?'Please add just the make, model and year.':''; },
+    message:function(v){ return v.length>4000?'Please keep your message under 4000 characters.':''; }
+  };
+  var FIELDS=['name','phone','email','car','message'];
+  function errOf(inp){
+    var f=inp.closest('.field'); if(!f) return null;
+    var e=f.querySelector('.err');
+    if(!e){ e=d.createElement('span'); e.className='err'; f.appendChild(e); }
+    if(!e.id) e.id='err-'+(inp.form&&inp.form.id||'form')+'-'+inp.name;
+    return e;
+  }
+  /* shows or clears the message under one field; returns true when the field is fine */
+  function judge(inp,form){
+    var raw=V.clean(inp.value);
+    var msg=V[inp.name](inp.name==='name'?raw.replace(/\s+/g,' '):raw,form);
+    var f=inp.closest('.field'), e=errOf(inp);
+    if(msg&&e) e.textContent=msg;
+    if(f) f.classList.toggle('bad',!!msg);
+    inp.setAttribute('aria-invalid',msg?'true':'false');
+    if(e&&msg) inp.setAttribute('aria-describedby',e.id); else inp.removeAttribute('aria-describedby');
+    return !msg;
+  }
+  /* what is stored and sent is the cleaned value, never the raw typing */
+  function tidy(form){
+    FIELDS.forEach(function(n){
+      var inp=form.querySelector('[name='+n+']'); if(!inp) return;
+      var v=V.clean(inp.value); if(n==='name') v=v.replace(/\s+/g,' ');
+      if(v!==inp.value) inp.value=v;
+    });
+    var sel=form.querySelector('select[name=service]');
+    if(sel&&sel.value&&![].some.call(sel.options,function(o){ return o.value===sel.value||o.text===sel.value; })) sel.value='';
+    var pref=form.querySelector('input[name=contact_pref]:checked');
+    if(!pref){ var wa=form.querySelector('input[name=contact_pref][value=WhatsApp]'); if(wa) wa.checked=true; }
+  }
+
   function buildPayload(fd,form,key){
     var payload={idempotency_key:key,form_variant:form.id==='dlg-form'?'dialog':'inline',attribution:attribution()};
-    ['name','phone','email','car','service','message','contact_pref','page','bot-field'].forEach(function(n){ var v=fd.get(n); if(v!=null) payload[n]=v.toString(); });
+    ['name','phone','email','car','service','message','contact_pref','page','bot-field'].forEach(function(n){ var v=fd.get(n); if(v!=null) payload[n]=n==='bot-field'?v.toString():V.clean(v); });
     return payload;
   }
 
@@ -415,7 +478,7 @@
   function sendLive(form){
     if(!LIVE||form.__sending) return;
     var p=buildPayload(new FormData(form),form,form.__key||(form.__key=uuid()));
-    var reachable=(p.phone||'').replace(/\D/g,'').length>=7||/^\S+@\S+\.\S+$/.test(p.email||'');
+    var reachable=!V.phone(p.phone||'')||(!!p.email&&!V.email(p.email,form));
     if(!reachable||p['bot-field']) return;
     var body=JSON.stringify(p);
     if(body===form.__lastLive) return; /* nothing new since the last save */
@@ -444,14 +507,18 @@
     var variant=form.id==='dlg-form'?'dialog':'inline';
     function check(){
       var ok=true, badNames=[];
-      $$('[required]',form).forEach(function(inp){
-        var f=inp.closest('.field'), bad=!inp.value.trim() || (inp.type==='email'&&inp.value&&!/^\S+@\S+\.\S+$/.test(inp.value)) || (inp.type==='tel'&&inp.value.replace(/\D/g,'').length<7);
-        if(f) f.classList.toggle('bad',bad); if(bad&&ok){ inp.focus(); ok=false; } if(bad&&inp.name) badNames.push(inp.name);
+      tidy(form);
+      FIELDS.forEach(function(n){
+        var inp=form.querySelector('[name='+n+']'); if(!inp) return;
+        if(!judge(inp,form)){ if(ok) inp.focus(); ok=false; badNames.push(n); }
       });
       if(!ok) trk('enquiry_form_validation_error',{fields:badNames,form_variant:variant});
       return ok;
     }
-    form.addEventListener('input',function(e){ var f=e.target.closest('.field'); if(f&&f.classList.contains('bad')) f.classList.remove('bad'); });
+    form.addEventListener('input',function(e){ var f=e.target.closest&&e.target.closest('.field'); if(f&&f.classList.contains('bad')){ f.classList.remove('bad'); e.target.setAttribute('aria-invalid','false'); } });
+    /* a field that already has something in it is checked when the person leaves it, so a typo shows up early; empty fields wait for send */
+    form.addEventListener('focusout',function(e){ var inp=e.target; if(inp&&inp.name&&FIELDS.indexOf(inp.name)>-1&&inp.value.trim()) judge(inp,form); });
+    form.addEventListener('change',function(e){ if(e.target&&e.target.name==='contact_pref'){ var em=form.querySelector('[name=email]'); if(em&&em.value.trim()==='') judge(em,form); } });
     form.addEventListener('focusin',function(){ turnstileInit(form); },{once:true});
     form.addEventListener('input',function(){ clearTimeout(form.__liveT); form.__liveT=setTimeout(function(){ sendLive(form); },1200); });
     form.addEventListener('focusout',function(){ clearTimeout(form.__liveT); sendLive(form); });
