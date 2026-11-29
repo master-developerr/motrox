@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { Protected } from '../components/Protected';
 import { StatusBadge } from '../components/StatusBadge';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { fmtDubai, type LeadStatus } from '../lib/format';
 import { supabase } from '../lib/supabase';
+import { useLiveRefresh } from '../lib/useLiveRefresh';
 
 interface Stats {
   total: number;
@@ -40,7 +41,7 @@ function DashboardContent({ name }: { name: string }) {
   const [failed, setFailed] = useState(false);
   const [unfinished, setUnfinished] = useState<number | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     supabase
       .from('lead_stats')
       .select('*')
@@ -59,6 +60,8 @@ function DashboardContent({ name }: { name: string }) {
       .limit(20)
       .then(({ data, error }) => (error ? setFailed(true) : setLatest((data ?? []) as Latest[])));
   }, []);
+  // numbers and the latest list follow the database: nothing is asked until something changes
+  useLiveRefresh(['leads', 'lead_captures'], load);
 
   return (
     <div className="space-y-6">

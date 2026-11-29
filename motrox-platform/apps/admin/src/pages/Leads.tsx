@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Protected } from '../components/Protected';
 import { FormError } from '../components/AuthShell';
@@ -11,6 +11,7 @@ import { Label } from '../components/ui/label';
 import { Badge, Select } from '../components/ui/select';
 import { PAGE_SIZE, STATUSES, STATUS_LABEL, buildSearchOr, buildSourceOr, dubaiRange, fmtDubai, type LeadStatus } from '../lib/format';
 import { supabase } from '../lib/supabase';
+import { useLiveRefresh } from '../lib/useLiveRefresh';
 
 export interface LeadRow {
   id: number;
@@ -79,9 +80,16 @@ function LeadsContent() {
   useEffect(() => { if (dsource !== get('source')) setParam('source', dsource); }, [dsource]);
 
   const qs = params.toString();
+  const [reloads, setReloads] = useState(0);
+  const shownFor = useRef<string | null>(null);
+  // a new enquiry or a status change reloads the list quietly (no "Loading" flash); no timer
+  useLiveRefresh(['leads'], () => setReloads((n) => n + 1));
   useEffect(() => {
     let live = true;
-    setRows(null);
+    if (shownFor.current !== qs) {
+      setRows(null);
+      shownFor.current = qs;
+    }
     setError(null);
     let query = supabase.from('leads').select(COLUMNS, { count: 'exact' });
     const search = buildSearchOr(get('q'));
@@ -108,7 +116,7 @@ function LeadsContent() {
     return () => {
       live = false;
     };
-  }, [qs]);
+  }, [qs, reloads]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = Boolean(get('q') || status || from || to || verification || dup || get('service') || get('source'));

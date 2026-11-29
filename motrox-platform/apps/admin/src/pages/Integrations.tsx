@@ -10,6 +10,7 @@ import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/select';
 import { fmtDubai, timeAgo } from '../lib/format';
 import { supabase } from '../lib/supabase';
+import { useLiveRefresh } from '../lib/useLiveRefresh';
 
 interface Endpoint {
   id: number;
@@ -91,17 +92,13 @@ function IntegrationsContent() {
     setDeliveries((dl.data ?? []) as unknown as Delivery[]);
   }, []);
 
+  // the delivery history reloads when a delivery changes; no timer asks every few seconds.
+  // (Endpoints are not streamed because their row holds the signing secret; this screen reloads them after its own actions.)
+  useLiveRefresh(['webhook_deliveries'], () => void load());
   useEffect(() => {
-    void load();
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
-    }, 10_000);
     const c = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      clearInterval(t);
-      clearInterval(c);
-    };
-  }, [load]);
+    return () => clearInterval(c);
+  }, []);
 
   async function run(key: string, action: () => PromiseLike<{ error: { message?: string; code?: string } | null }>, done: string) {
     setBusy(key);
