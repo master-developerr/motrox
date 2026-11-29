@@ -11,7 +11,7 @@ window.MOTROX_CONFIG = {
      Nothing loads until the visitor presses Accept on the cookie choice. */
   tracking: {
     gtmId: 'GTM-PM725FTC',        /* Google Tag Manager: loads Google Analytics and Google Ads from inside the container */
-    posthogKey: '',               /* PostHog project key (starts with phc_) */
+    posthogKey: 'phc_y4yRJyfPTa3eJqPvk8gqnPBYRYRkGyD5N4N4SpVsiicP',            /* PostHog project key (starts with phc_) */
     posthogHost: 'https://eu.i.posthog.com', /* use https://us.i.posthog.com if the project is in the US region */
     clarityId: '',                /* Microsoft Clarity project id */
     /* Google tags run only on the real address, so test visits never reach the Analytics or Ads numbers. */

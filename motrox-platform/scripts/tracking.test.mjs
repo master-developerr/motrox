@@ -293,12 +293,14 @@ describe('the pages themselves', () => {
     const admin = readFileSync(new URL('motrox-platform/apps/admin/index.html', root), 'utf8');
     expect(admin).not.toMatch(/tracking|posthog|clarity|googletagmanager/i);
   });
-  it('the shipped config has no PostHog or Clarity id baked in by accident and only lists known addresses', () => {
+  it('the shipped config has valid ids and only lists known addresses', () => {
     const cfg = readFileSync(new URL('assets/js/config.js', root), 'utf8');
     const w = { };
     new Function('window', cfg)(w);
     const t = w.MOTROX_CONFIG.tracking;
     expect(t.gtmId).toBe('GTM-PM725FTC');
+    expect(t.posthogKey).toMatch(/^phc_[A-Za-z0-9]{20,80}$/);
+    expect(t.posthogHost).toBe('https://eu.i.posthog.com');
     for (const h of [...t.gtmHosts, ...t.hosts]) expect(h).toMatch(/^(www\.)?motroxauto\.ae$|^motrox\.vercel\.app$/);
     expect(t.gtmHosts).not.toContain('motrox.vercel.app');
   });
