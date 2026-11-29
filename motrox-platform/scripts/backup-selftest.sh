@@ -49,6 +49,12 @@ diff "$work/src.txt" "$work/restored.txt" >/dev/null && pass "row counts match: 
 [ "$(psql -d selftest_restored -Atc "select count(*) from public.leads where name = 'SELFTEST_MARKER'")" = "1" ] && pass "a known row is present after the restore" || die "marker row missing"
 [ "$(psql -d selftest_restored -Atc "select count(*) from pg_policies where tablename = 'leads'")" -ge 1 ] && pass "security policies came back" || die "policies missing"
 
+# 6b. restore refuses a database that already has data, and a Supabase address
+if bash "$here/restore.sh" "$work/backup.dump.age" "$work/key.txt" "postgresql://${PGUSER}@${PGHOST}:${PGPORT}/selftest_restored" >/dev/null 2>&1; then die "restore ran against a non-empty database"; fi
+pass "restore refuses a database that already has data"
+if bash "$here/restore.sh" "$work/backup.dump.age" "$work/key.txt" "postgresql://${PGUSER}@db.example.supabase.co:5432/postgres" >/dev/null 2>&1; then die "restore accepted a Supabase address"; fi
+pass "restore refuses a Supabase address"
+
 # 7. a corrupted backup is caught
 head -c 2000 "$work/backup.dump.age" > "$work/broken.age"
 if bash "$here/restore.sh" "$work/broken.age" "$work/key.txt" "postgresql://${PGUSER}@${PGHOST}:${PGPORT}/postgres" >/dev/null 2>&1; then die "a truncated backup restored without error"; fi

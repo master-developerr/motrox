@@ -59,7 +59,7 @@ Do each once, and confirm the email arrives:
 The point: prove a backup can really be opened and rebuilt, before you need it.
 
 1. Download a backup: GitHub, Actions, **Daily backup**, a finished run, **Artifacts**, `db-backup-...`. Unzip it to get `motrox-....dump.age`.
-2. Make an empty scratch database. Easiest options: a free Neon or Supabase project made only for this drill, or a local PostgreSQL 17. Never use the live project as the target.
+2. Make an empty scratch database. Easiest options: a free Neon or Supabase project made only for this drill, or a local PostgreSQL 17. Never use the live project as the target: `restore.sh` refuses any database that already has tables, and any Supabase address unless you set `I_AM_USING_A_SCRATCH_PROJECT=yes`.
 3. Install the tools: PostgreSQL 17 client (`psql`, `pg_restore`) and `age`.
 4. Run:
 
