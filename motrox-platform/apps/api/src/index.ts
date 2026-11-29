@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { LeadRow } from '@motrox/shared';
+import type { CaptureRow, LeadRow } from '@motrox/shared';
 import { createApp, type Deps } from './app';
 import { runKeepAlive } from './keepalive';
 
@@ -10,6 +10,7 @@ export interface Env {
   HEALTHCHECK_KEEPALIVE_URL?: string; // Worker secret: Healthchecks.io ping address for the daily keep-alive
   ALLOWED_ORIGINS: string; // comma-separated exact origins
   LEAD_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+  CAPTURE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
 }
 
 function buildDeps(env: Env): Deps {
@@ -48,6 +49,19 @@ function buildDeps(env: Env): Deps {
       return success;
     },
 
+    async captureRateLimit(key) {
+      if (!env.CAPTURE_LIMITER) return true; // not configured (local dev)
+      const { success } = await env.CAPTURE_LIMITER.limit({ key });
+      return success;
+    },
+
+    async recordCapture(row: CaptureRow) {
+      const { data, error } = await db.rpc('record_capture', { p: row });
+      if (error) throw new Error(error.code ?? 'db_error');
+      const first = Array.isArray(data) ? data[0] : data;
+      return { inserted: !!first?.out_inserted, limited: !!first?.out_limited };
+    },
+
     async checkDb() {
       const { error } = await db.from('staff').select('user_id').limit(1);
       return !error;
@@ -60,8 +74,8 @@ function buildDeps(env: Env): Deps {
 }
 
 export default {
-  fetch(request: Request, env: Env): Response | Promise<Response> {
-    return createApp(buildDeps(env)).fetch(request, env);
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Response | Promise<Response> {
+    return createApp(buildDeps(env)).fetch(request, env, ctx);
   },
 
   // Daily cron (see wrangler.toml): one database read so the free project never pauses for inactivity.

@@ -31,10 +31,14 @@ const TILES: { key: keyof Stats; label: string; to: string }[] = [
   { key: 'total', label: 'All time', to: '/leads' },
 ];
 
+// not a lead: people who typed a phone or email in the last 24 hours and have not sent the form
+const UNFINISHED_TILE = { label: 'Unfinished (24 h)', to: '/unfinished' };
+
 function DashboardContent({ name }: { name: string }) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [latest, setLatest] = useState<Latest[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [unfinished, setUnfinished] = useState<number | null>(null);
 
   useEffect(() => {
     supabase
@@ -42,6 +46,12 @@ function DashboardContent({ name }: { name: string }) {
       .select('*')
       .single()
       .then(({ data, error }) => (error || !data ? setFailed(true) : setStats(data as Stats)));
+    supabase
+      .from('lead_captures')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'unfinished')
+      .gte('last_seen_at', new Date(Date.now() - 864e5).toISOString())
+      .then(({ count }) => setUnfinished(count ?? 0));
     supabase
       .from('leads')
       .select('id, client_reference, name, service_requested, vehicle, status, created_at')
@@ -56,7 +66,7 @@ function DashboardContent({ name }: { name: string }) {
         <h1 className="text-3xl">Welcome, {name.split(' ')[0]}</h1>
         <p className="mt-1 text-gunmetal">Enquiries from the website, newest first.</p>
       </div>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
         {TILES.map((t) => (
           <Link key={t.key} to={t.to} className="rounded-2xl focus-visible:outline-red">
             <Card className="transition-colors hover:border-red">
@@ -67,6 +77,14 @@ function DashboardContent({ name }: { name: string }) {
             </Card>
           </Link>
         ))}
+        <Link to={UNFINISHED_TILE.to} className="rounded-2xl focus-visible:outline-red">
+          <Card className="transition-colors hover:border-red">
+            <CardContent className="p-5">
+              <div className="font-display text-3xl font-semibold">{unfinished ?? '…'}</div>
+              <div className="mt-1 text-sm text-gunmetal">{UNFINISHED_TILE.label}</div>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
       <Card>
         <CardHeader className="flex-row items-center justify-between">

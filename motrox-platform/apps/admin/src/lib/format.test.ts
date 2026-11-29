@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSearchOr, buildSourceOr, cleanTerm, dubaiRange, fmtDubai, whatsappNumber } from './format';
+import { buildSearchOr, buildSourceOr, cleanTerm, dubaiRange, fmtDubai, whatsappNumber, buildCaptureSearchOr, timeAgo } from './format';
 
 describe('search', () => {
   it('searches name, email and reference for a plain word', () => {
@@ -81,5 +81,31 @@ describe('fmtDubai', () => {
   });
   it('shows a dash when there is no time', () => {
     expect(fmtDubai(null)).toBe('–');
+  });
+});
+
+describe('timeAgo', () => {
+  const now = Date.parse('2026-11-29T10:00:00Z');
+  it('speaks in seconds, minutes, hours and days', () => {
+    expect(timeAgo('2026-11-29T09:59:58Z', now)).toBe('just now');
+    expect(timeAgo('2026-11-29T09:59:30Z', now)).toBe('30 s ago');
+    expect(timeAgo('2026-11-29T09:55:00Z', now)).toBe('5 min ago');
+    expect(timeAgo('2026-11-29T07:00:00Z', now)).toBe('3 h ago');
+    expect(timeAgo('2026-11-26T10:00:00Z', now)).toBe('3 d ago');
+  });
+  it('never shows a negative time when the clocks differ a little', () => {
+    expect(timeAgo('2026-11-29T10:00:05Z', now)).toBe('just now');
+  });
+});
+
+describe('buildCaptureSearchOr', () => {
+  it('searches name, email, reference and IP, plus phone digits for number-like text', () => {
+    const or = buildCaptureSearchOr('+971 50 111')!;
+    expect(or).toContain('ip_address.ilike.');
+    expect(or).toContain('phone_digits.ilike.%97150111%');
+  });
+  it('is empty for blank input and strips characters that could break the filter', () => {
+    expect(buildCaptureSearchOr('   ')).toBeNull();
+    expect(buildCaptureSearchOr('a),status.eq.sent,(b')).not.toMatch(/[()]/);
   });
 });

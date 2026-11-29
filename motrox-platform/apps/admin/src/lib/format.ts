@@ -33,6 +33,28 @@ export function buildSearchOr(raw: string): string | null {
   return parts.join(',');
 }
 
+// "3 min ago" for the live list. Pure (takes the clock), so it is unit-tested.
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 10) return 'just now';
+  if (s < 60) return `${s} s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ago`;
+  return `${Math.floor(h / 24)} d ago`;
+}
+
+// Search box for unfinished entries: name, email, reference, IP (IPv4) and phone digits.
+export function buildCaptureSearchOr(raw: string): string | null {
+  const term = cleanTerm(raw);
+  if (!term) return null;
+  const parts = [`name.ilike.%${term}%`, `email.ilike.%${term}%`, `client_reference.ilike.%${term}%`, `ip_address.ilike.%${term}%`];
+  const digits = term.replace(/\D/g, '');
+  if (digits.length >= 3 && /^[\d\s+()-]+$/.test(raw.trim())) parts.push(`phone_digits.ilike.%${digits}%`);
+  return parts.join(',');
+}
+
 export function buildSourceOr(raw: string): string | null {
   const term = cleanTerm(raw);
   if (!term) return null;

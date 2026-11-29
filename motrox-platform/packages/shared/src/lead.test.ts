@@ -70,3 +70,34 @@ describe('reference and row mapping', () => {
     expect('email' in row).toBe(false);
   });
 });
+
+import { captureInput, captureQualifies, toCaptureRow } from './lead';
+
+describe('live capture', () => {
+  const key = '6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10';
+  it('accepts an entry with only a phone, only an email, or neither', () => {
+    expect(captureInput.safeParse({ idempotency_key: key, phone: '+971 50 123 4567' }).success).toBe(true);
+    expect(captureInput.safeParse({ idempotency_key: key, email: 'a@b.co' }).success).toBe(true);
+    expect(captureInput.safeParse({ idempotency_key: key }).success).toBe(true);
+    expect(captureInput.safeParse({ phone: '+971501234567' }).success).toBe(false); // key is required
+  });
+  it('keeps an entry only when there is a reachable phone or email', () => {
+    expect(captureQualifies({ phone: '+971 50 123 4567' })).toBe(true);
+    expect(captureQualifies({ phone: '12345' })).toBe(false);
+    expect(captureQualifies({ email: 'a@b.co' })).toBe(true);
+    expect(captureQualifies({ email: 'not-an-email' })).toBe(false);
+    expect(captureQualifies({})).toBe(false);
+  });
+  it('maps to the database shape with the same key hash as the enquiry, and adds the IP', async () => {
+    const lead = leadInput.parse({ name: 'A', phone: '+971501234567', idempotency_key: key });
+    const asLead = await toLeadRow(lead, 'unverified');
+    const cap = await toCaptureRow(captureInput.parse({ idempotency_key: key, phone: '+971 50 123 4567', car: 'BMW' }), {
+      status: 'unfinished',
+      ip: '203.0.113.7',
+      country: 'AE',
+    });
+    expect(cap.key_hash).toBe(asLead.idempotency_key_hash);
+    expect(cap).toMatchObject({ status: 'unfinished', vehicle: 'BMW', ip_address: '203.0.113.7', country: 'AE', client_reference: 'MX-6F1C2F3A' });
+    expect('email' in cap).toBe(false);
+  });
+});

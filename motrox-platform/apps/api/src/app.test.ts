@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { LeadRow } from '@motrox/shared';
+import type { CaptureRow, LeadRow } from '@motrox/shared';
 import { createApp, type Deps, type LogEvent } from './app';
 
 const ORIGIN = 'https://motrox.vercel.app';
@@ -14,17 +14,20 @@ function setup(over: Partial<Deps> = {}) {
     stored.set(row.idempotency_key_hash, { reference: row.client_reference });
     return { reference: row.client_reference, inserted: true };
   });
+  const recordCapture = vi.fn(async (_row: CaptureRow) => ({ inserted: true, limited: false }));
   const deps: Deps = {
     allowedOrigins: [ORIGIN],
     createLead,
     verifyTurnstile: async () => 'pass',
     rateLimit: async () => true,
+    captureRateLimit: async () => true,
+    recordCapture,
     checkDb: async () => true,
     log: (e) => logs.push(e),
     dbTimeoutMs: 50,
     ...over,
   };
-  return { app: createApp(deps), createLead, logs, stored };
+  return { app: createApp(deps), createLead, recordCapture, logs, stored };
 }
 
 const body = (over: Record<string, unknown> = {}) =>
@@ -245,5 +248,97 @@ describe('security headers', () => {
       expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
       expect(res.headers.get('Strict-Transport-Security')).toContain('max-age=');
     }
+  });
+});
+
+const CAP = (app: ReturnType<typeof createApp>, b: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  app.request('/api/v1/captures', {
+    method: 'POST',
+    body: JSON.stringify({ idempotency_key: KEY, ...b }),
+    headers: { Origin: ORIGIN, 'Content-Type': 'text/plain;charset=UTF-8', ...headers },
+  });
+
+describe('POST /api/v1/captures (live capture)', () => {
+  it('stores a phone typed so far, with the visitor IP and country', async () => {
+    const { app, recordCapture } = setup();
+    const res = await CAP(app, { phone: '+971 50 123 4567' }, { 'CF-Connecting-IP': '203.0.113.7', 'CF-IPCountry': 'AE' });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ ok: true, stored: 'capture' });
+    expect(recordCapture.mock.calls[0]![0]).toMatchObject({
+      status: 'unfinished',
+      phone: '+971 50 123 4567',
+      ip_address: '203.0.113.7',
+      country: 'AE',
+      client_reference: 'MX-6F1C2F3A',
+    });
+    expect('email' in recordCapture.mock.calls[0]![0]).toBe(false);
+  });
+
+  it('stores an email alone, and phone plus email together', async () => {
+    const { app, recordCapture } = setup();
+    expect((await CAP(app, { email: 'a@b.co' })).status).toBe(201);
+    expect((await CAP(app, { email: 'a@b.co', phone: '+971501234567' })).status).toBe(201);
+    expect(recordCapture).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers 200 for an update to an existing entry', async () => {
+    const { app } = setup({ recordCapture: async () => ({ inserted: false, limited: false }) });
+    expect((await CAP(app, { phone: '+971501234567', name: 'Jo' })).status).toBe(200);
+  });
+
+  it('keeps nothing until there is a reachable phone or email', async () => {
+    const { app, recordCapture } = setup();
+    for (const b of [{}, { name: 'Jo' }, { phone: '12345' }, { email: 'nope' }]) {
+      const res = await CAP(app, b);
+      expect(res.status).toBe(202);
+      expect(await res.json()).toEqual({ ok: true, stored: 'skipped' });
+    }
+    expect(recordCapture).not.toHaveBeenCalled();
+  });
+
+  it('ignores a filled honeypot', async () => {
+    const { app, recordCapture } = setup();
+    expect((await CAP(app, { phone: '+971501234567', 'bot-field': 'x' })).status).toBe(202);
+    expect(recordCapture).not.toHaveBeenCalled();
+  });
+
+  it('refuses another origin, bad JSON, a missing key, and over-limit callers', async () => {
+    const { app } = setup();
+    expect((await CAP(app, { phone: '+971501234567' }, { Origin: 'https://evil.example' })).status).toBe(403);
+    expect((await app.request('/api/v1/captures', { method: 'POST', body: '{nope', headers: { Origin: ORIGIN } })).status).toBe(400);
+    const noKey = await app.request('/api/v1/captures', { method: 'POST', body: JSON.stringify({ phone: '+971501234567' }), headers: { Origin: ORIGIN } });
+    expect(noKey.status).toBe(422);
+    expect((await CAP(setup({ captureRateLimit: async () => false }).app, { phone: '+971501234567' })).status).toBe(429);
+    expect((await CAP(setup({ recordCapture: async () => ({ inserted: false, limited: true }) }).app, { phone: '+971501234567' })).status).toBe(429);
+  });
+
+  it('answers 503 when the database fails, and never leaks details', async () => {
+    const { app } = setup({ recordCapture: async () => { throw new Error('secret table detail'); } });
+    const res = await CAP(app, { phone: '+971501234567' });
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(await res.json())).not.toContain('secret');
+  });
+
+  it('logs no personal data', async () => {
+    const { app, logs } = setup();
+    await CAP(app, { phone: '+971501234567', email: 'a@b.co' }, { 'CF-Connecting-IP': '203.0.113.7' });
+    expect(Object.keys(logs[0]!).sort()).toEqual(['ms', 'outcome', 'request_id', 'route', 'status']);
+    expect(JSON.stringify(logs)).not.toContain('203.0.113.7');
+  });
+});
+
+describe('a sent enquiry also marks its live-capture entry as submitted', () => {
+  it('records the IP with status submitted', async () => {
+    const { app, recordCapture } = setup();
+    const res = await post(app, body({ email: 'a@b.co' }), { 'CF-Connecting-IP': '198.51.100.9', 'CF-IPCountry': 'AE' });
+    expect(res.status).toBe(201);
+    expect(recordCapture.mock.calls[0]![0]).toMatchObject({ status: 'submitted', ip_address: '198.51.100.9', name: 'John Smith', email: 'a@b.co' });
+  });
+
+  it('never changes the answer when recording fails or is slow', async () => {
+    const failing = setup({ recordCapture: async () => { throw new Error('boom'); } });
+    expect((await post(failing.app, body())).status).toBe(201);
+    const slow = setup({ recordCapture: () => new Promise(() => {}) });
+    expect((await post(slow.app, body())).status).toBe(201);
   });
 });

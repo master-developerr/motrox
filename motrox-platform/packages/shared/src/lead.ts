@@ -141,3 +141,101 @@ export async function toLeadRow(input: LeadInput, verification: Verification): P
   }
   return row;
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Live capture: what a visitor has typed so far, saved while they type (even if they never send the form).
+// ---------------------------------------------------------------------------------------------------------
+
+/** Same fields as the enquiry, but nothing is required: an entry is kept when there is a phone or an email. */
+export const captureInput = z.object({
+  name: optionalText(150),
+  phone: optionalText(40),
+  email: optionalText(255),
+  car: optionalText(150),
+  service: optionalText(120),
+  message: optionalText(4000),
+  contact_pref: z.enum(['WhatsApp', 'Call', 'Email']).catch('WhatsApp'),
+  page: optionalText(200),
+  form_variant: z.enum(['inline', 'dialog']).optional().catch(undefined),
+  attribution: attributionInput,
+  'bot-field': z.string().optional().catch(undefined),
+  idempotency_key: z.uuid(),
+});
+
+export type CaptureInput = z.infer<typeof captureInput>;
+
+/** An entry is only worth keeping when there is a way to reach the person: a real-looking phone or email. */
+export function captureQualifies(i: { phone?: string; email?: string }): boolean {
+  if (i.phone && digits(i.phone).length >= 7) return true;
+  return !!i.email && /^\S+@\S+\.\S+$/.test(i.email);
+}
+
+/** The JSON shape passed to the database function record_capture(). */
+export interface CaptureRow {
+  key_hash: string;
+  client_reference: string;
+  status: 'unfinished' | 'submitted';
+  name?: string;
+  phone?: string;
+  email?: string;
+  vehicle?: string;
+  service_requested?: string;
+  message?: string;
+  contact_pref?: 'whatsapp' | 'call' | 'email';
+  source_page?: string;
+  form_variant?: 'inline' | 'dialog';
+  landing_page?: string;
+  referrer?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_term?: string;
+  utm_content?: string;
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  ip_address?: string;
+  country?: string;
+}
+
+/** Works for both an unfinished entry (CaptureInput) and a sent enquiry (LeadInput). */
+export async function toCaptureRow(
+  input: Omit<CaptureInput, 'bot-field'> | Omit<LeadInput, 'bot-field' | 'turnstile_token'>,
+  meta: { status: 'unfinished' | 'submitted'; ip?: string; country?: string },
+): Promise<CaptureRow> {
+  const a = input.attribution ?? {};
+  const row: CaptureRow = {
+    key_hash: await sha256Hex(input.idempotency_key),
+    client_reference: referenceFromKey(input.idempotency_key),
+    status: meta.status,
+  };
+  const optional: Partial<CaptureRow> = {
+    name: input.name,
+    phone: input.phone,
+    email: input.email,
+    vehicle: input.car,
+    service_requested: input.service,
+    message: input.message,
+    contact_pref: CONTACT_PREF_MAP[input.contact_pref],
+    source_page: input.page,
+    form_variant: input.form_variant,
+    landing_page: a.landing_page,
+    referrer: a.referrer,
+    utm_source: a.utm_source,
+    utm_medium: a.utm_medium,
+    utm_campaign: a.utm_campaign,
+    utm_term: a.utm_term,
+    utm_content: a.utm_content,
+    gclid: a.gclid,
+    gbraid: a.gbraid,
+    wbraid: a.wbraid,
+    fbclid: a.fbclid,
+    ip_address: meta.ip?.slice(0, 64),
+    country: meta.country?.slice(0, 8),
+  };
+  for (const [k, v] of Object.entries(optional)) {
+    if (v !== undefined && v !== '') (row as unknown as Record<string, unknown>)[k] = v;
+  }
+  return row;
+}
