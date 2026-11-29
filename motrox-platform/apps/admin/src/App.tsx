@@ -9,7 +9,9 @@ import { Login } from './pages/Login';
 import { MfaChallenge } from './pages/MfaChallenge';
 import { MfaEnroll } from './pages/MfaEnroll';
 import { NoAccess } from './pages/NoAccess';
+import { Requests } from './pages/Requests';
 import { SetPassword } from './pages/SetPassword';
+import { Team } from './pages/Team';
 
 export default function App() {
   return (
@@ -29,6 +31,8 @@ export default function App() {
           <Route path="/mfa" element={<MfaChallenge />} />
           <Route path="/mfa/enroll" element={<MfaEnroll />} />
           <Route path="/no-access" element={<NoAccess />} />
+          <Route path="/requests" element={<Requests />} />
+          <Route path="/team" element={<Team />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Refine>
