@@ -326,19 +326,95 @@
     });
   });
 
-  /* Inquiry forms: Netlify Forms via fetch; WhatsApp fallback keeps the message */
-  /* ---------- Inquiry: every WhatsApp button opens the form; sending saves it and opens WhatsApp with the details ---------- */
-  function waText(fd){
+  /* ---------- Inquiry: every WhatsApp button opens the form; sending saves a copy and opens WhatsApp with the details ---------- */
+  function waText(fd,ref){
     var lines=['Hi Motrox, I\'d like to book in my car.'];
     [['name','Name'],['phone','Mobile'],['email','Email'],['car','Car'],['service','Service'],['message','Details'],['contact_pref','Best way to reach me']].forEach(function(f){
       var v=(fd.get(f[0])||'').toString().trim(); if(v) lines.push(f[1]+': '+v);
     });
+    if(ref) lines.push('Ref: '+ref); /* lets staff match this chat to the saved copy in the admin */
     return 'https://wa.me/'+WA+'?text='+encodeURIComponent(lines.join('\n'));
   }
-  /* Where inquiries are stored. Today: Netlify Forms. Swap this one function for the backend API later. */
-  function saveInquiry(fd){
-    return fetch('/',{method:'POST',keepalive:true,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fd).toString()})
-      .then(function(r){ if(!r.ok) throw new Error(r.status); });
+
+  /* The saved copy goes to the Motrox API (settings in assets/js/config.js). It never blocks or changes the WhatsApp hand-off:
+     the browser keeps unsent copies and retries them on the next page load, and a retry can never create a second record
+     because every enquiry carries its own key. */
+  var CFG=window.MOTROX_CONFIG||{}, API=String(CFG.apiBase||'').replace(/\/+$/,'');
+  var PENDING_KEY='motrox_pending_leads', ATTR_KEY='motrox_attribution', ATTR_FIELDS=['utm_source','utm_medium','utm_campaign','utm_term','utm_content','gclid','gbraid','wbraid','fbclid'];
+  function store(k){ try{ return window[k]; }catch(err){ return null; } }
+  function uuid(){
+    var c=window.crypto||window.msCrypto;
+    if(c&&c.randomUUID) return c.randomUUID();
+    var b=new Uint8Array(16); if(c&&c.getRandomValues) c.getRandomValues(b); else for(var i=0;i<16;i++) b[i]=Math.floor(Math.random()*256);
+    b[6]=(b[6]&15)|64; b[8]=(b[8]&63)|128;
+    var h=[].map.call(b,function(x){ return ('0'+x.toString(16)).slice(-2); }).join('');
+    return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+  }
+  function refOf(key){ return 'MX-'+key.replace(/-/g,'').slice(0,8).toUpperCase(); }
+
+  /* where this visit came from: first page of the session only, stored with the enquiry and never sent anywhere else */
+  (function(){
+    var s=store('sessionStorage'); if(!s) return;
+    try{
+      if(s.getItem(ATTR_KEY)) return;
+      var q=new URLSearchParams(location.search), a={landing_page:(location.pathname+location.search).slice(0,500),referrer:(d.referrer||'').slice(0,500)};
+      ATTR_FIELDS.forEach(function(k){ var v=q.get(k); if(v) a[k]=v.slice(0,255); });
+      s.setItem(ATTR_KEY,JSON.stringify(a));
+    }catch(err){}
+  })();
+  function attribution(){ try{ return JSON.parse(store('sessionStorage').getItem(ATTR_KEY)||'{}')||{}; }catch(err){ return {}; } }
+
+  function pendingList(){ try{ var v=JSON.parse(store('localStorage').getItem(PENDING_KEY)||'[]'); return Array.isArray(v)?v:[]; }catch(err){ return []; } }
+  function pendingSave(list){ try{ store('localStorage').setItem(PENDING_KEY,JSON.stringify(list.slice(-20))); }catch(err){} }
+  function pendingAdd(item){ pendingSave(pendingList().filter(function(i){ return i&&i.key!==item.key; }).concat([item])); }
+  function pendingRemove(key){ pendingSave(pendingList().filter(function(i){ return i&&i.key!==key; })); }
+
+  function post(payload){
+    if(!API) return Promise.reject(new Error('no api'));
+    return fetch(API+'/leads',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)})
+      .then(function(r){
+        /* stored (201, 202) or already stored (200): done. A refusal that retrying cannot fix is dropped; everything else is retried later */
+        if(r.ok||(r.status>=400&&r.status<500&&r.status!==408&&r.status!==429)) pendingRemove(payload.idempotency_key);
+        if(!r.ok) throw new Error(r.status);
+      });
+  }
+  /* copies the browser could not send before the page changed (for example, the phone went straight to WhatsApp) */
+  (function(){
+    if(!API) return;
+    var now=Date.now(), list=pendingList().filter(function(i){ return i&&i.key&&i.payload&&now-i.t<7*864e5; });
+    pendingSave(list);
+    list.forEach(function(i){ post(i.payload).catch(function(){}); });
+  })();
+
+  /* Cloudflare Turnstile: optional and soft. Without a site key in config.js nothing loads. A missing token never stops a send. */
+  function turnstileInit(form){
+    if(!CFG.turnstileSiteKey||form.__ts_init) return; form.__ts_init=true;
+    function draw(){
+      if(!window.turnstile) return;
+      var box=d.createElement('div'); box.setAttribute('aria-hidden','true'); box.style.cssText='position:absolute;width:0;height:0;overflow:hidden';
+      form.appendChild(box);
+      try{ form.__ts_id=window.turnstile.render(box,{sitekey:CFG.turnstileSiteKey,appearance:'interaction-only',callback:function(t){ form.__ts=t; },'expired-callback':function(){ form.__ts=''; },'error-callback':function(){ form.__ts=''; }}); }catch(err){}
+    }
+    if(window.turnstile) return draw();
+    var s=d.createElement('script'); s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async=true; s.onload=draw; d.head.appendChild(s);
+  }
+
+  /* Saves the copy. Resolves when stored, rejects if that fails or takes over 6 seconds; the browser keeps retrying either way. */
+  function saveInquiry(fd,form){
+    var key=form.__key||(form.__key=uuid());
+    var payload={idempotency_key:key,form_variant:form.id==='dlg-form'?'dialog':'inline',attribution:attribution()};
+    ['name','phone','email','car','service','message','contact_pref','page','bot-field'].forEach(function(n){ var v=fd.get(n); if(v!=null) payload[n]=v.toString(); });
+    if(form.__ts) payload.turnstile_token=form.__ts;
+    pendingAdd({key:key,t:Date.now(),payload:payload});
+    var sent=post(payload).then(function(){
+      if(form.__key===key) form.__key=null; /* the next enquiry from this form gets a fresh key */
+      form.__ts=''; try{ if(window.turnstile&&form.__ts_id!=null) window.turnstile.reset(form.__ts_id); }catch(err){}
+    });
+    sent.catch(function(){});
+    return new Promise(function(resolve,reject){
+      var t=setTimeout(function(){ reject(new Error('slow')); },6000);
+      sent.then(function(){ clearTimeout(t); resolve(); },function(e){ clearTimeout(t); reject(e); });
+    });
   }
   $$('form[data-inquiry]').forEach(function(form){
     var status=form.querySelector('.form-status'), btn=form.querySelector('button[type=submit]');
@@ -351,16 +427,19 @@
       return ok;
     }
     form.addEventListener('input',function(e){ var f=e.target.closest('.field'); if(f&&f.classList.contains('bad')) f.classList.remove('bad'); });
+    form.addEventListener('focusin',function(){ turnstileInit(form); },{once:true});
     form.addEventListener('submit',function(e){
       e.preventDefault();
       if(!check()) return;
-      var fd=new FormData(form), url=waText(fd);
-      if(form.__sending) return; form.__sending=true;
+      if(form.__sending) return;
+      var key=form.__key||(form.__key=uuid());
+      var fd=new FormData(form), url=waText(fd,refOf(key));
+      form.__sending=true;
       btn.disabled=true; var label=btn.innerHTML; btn.textContent='Opening WhatsApp…';
       var done=function(){ form.__sending=false; btn.disabled=false; btn.innerHTML=label; };
       status.className='form-status ok';
       status.innerHTML='WhatsApp is opening with your details. Press send there and an advisor will reply with a time and a price. <a href="'+url+'" target="_blank" rel="noopener">Didn’t open? Tap here</a>.';
-      var save=saveInquiry(fd); /* keepalive: the copy is still sent if the page hands over to WhatsApp */
+      var save=saveInquiry(fd,form); /* keepalive: the copy is still sent if the page hands over to WhatsApp */
       /* exactly one hand-off to WhatsApp:
          phones go straight to the app in this tab (window.open there can launch the app AND report "blocked", which caused a second redirect);
          computers open WhatsApp Web in a new tab, and if that is blocked the "Tap here" link is the only fallback */
