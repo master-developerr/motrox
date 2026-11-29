@@ -1,15 +1,22 @@
-name: Daily backup
+name: Weekly backup
 
-# Encrypted copy of the database, kept as a workflow artifact for 7 days; older ones are deleted automatically.
-# Interim home: moves to a private Cloudflare R2 bucket (7-day lifecycle rule) in Phase 14. The file is the same
-# wherever it is stored, so moving it later (even to a hosting provider) changes only the upload step. Needs three repository secrets (see FINAL BUILD PLAN.md, B3):
-#   SUPABASE_DB_URL      session-pooler connection string
-#   AGE_PUBLIC_KEY       public key only (age1...); the private key stays offline with the owner
-#   HC_BACKUP_URL        Healthchecks.io ping address for "backup" (optional but recommended)
+# Once a week: an encrypted copy of the database goes to a PRIVATE Cloudflare R2 bucket. The new file is checked
+# after upload and only then is the previous backup deleted, so exactly one backup is kept and a failed run never
+# costs you the one you already have (scripts/backup-upload.sh, tested on every code change).
+#
+# Repository secrets (see motrox-platform/docs/operations.md):
+#   SUPABASE_DB_URL              session-pooler connection string
+#   AGE_PUBLIC_KEY               public key only (age1...); the private key stays offline with the owner
+#   BACKUP_S3_ENDPOINT           https://<account id>.r2.cloudflarestorage.com
+#   BACKUP_S3_BUCKET             motrox-backups
+#   BACKUP_S3_ACCESS_KEY_ID      } an R2 key limited to that one bucket (Object Read and Write)
+#   BACKUP_S3_SECRET_ACCESS_KEY  }
+#   HC_BACKUP_URL                Healthchecks.io ping address for "backup" (optional but recommended)
+# Moving to a hosting provider later: change the four BACKUP_S3_* secrets. Nothing else.
 
 on:
   schedule:
-    - cron: '40 2 * * *' # 06:40 Dubai
+    - cron: '40 2 * * 0' # Sundays 06:40 Dubai
   workflow_dispatch:
 
 permissions:
@@ -22,7 +29,7 @@ concurrency:
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Are the secrets set?
@@ -30,8 +37,20 @@ jobs:
         env:
           DB: ${{ secrets.SUPABASE_DB_URL }}
           KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+          S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          S3_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          S3_SECRET: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
         run: |
-          if [ -n "$DB" ] && [ -n "$KEY" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "::warning::SUPABASE_DB_URL or AGE_PUBLIC_KEY is not set, so no backup was made."; fi
+          if [ -z "$DB" ] || [ -z "$KEY" ]; then
+            echo "::warning::SUPABASE_DB_URL or AGE_PUBLIC_KEY is not set, so no backup was made."
+            exit 0
+          fi
+          if [ -z "$S3_ENDPOINT" ] || [ -z "$S3_BUCKET" ] || [ -z "$S3_ID" ] || [ -z "$S3_SECRET" ]; then
+            echo "::error::The BACKUP_S3_* secrets are not all set, so there is nowhere to send the backup."
+            exit 1
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
       - name: Install PostgreSQL 17 client and age
         if: steps.cfg.outputs.run == 'true'
         run: |
@@ -46,23 +65,22 @@ jobs:
           AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
         run: |
           mkdir -p out
-          echo "stamp=$(date -u +%Y%m%dT%H%MZ)" >> "$GITHUB_ENV"
           bash motrox-platform/scripts/backup.sh "out/motrox-$(date -u +%Y%m%dT%H%MZ).dump.age"
-      - name: Upload (encrypted file only)
+      - name: Upload to private storage, check it, delete the previous backup
         if: steps.cfg.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: db-backup-${{ env.stamp }}
-          path: out/*.dump.age
-          retention-days: 7
-          if-no-files-found: error
+        env:
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+        run: bash motrox-platform/scripts/backup-upload.sh out/motrox-*.dump.age
       - name: Tell Healthchecks it worked
         if: steps.cfg.outputs.run == 'true' && success()
         env:
           HC: ${{ secrets.HC_BACKUP_URL }}
         run: '[ -z "$HC" ] || curl -fsS -m 15 --retry 3 "$HC" > /dev/null'
       - name: Tell Healthchecks it failed
-        if: steps.cfg.outputs.run == 'true' && failure()
+        if: failure()
         env:
           HC: ${{ secrets.HC_BACKUP_URL }}
         run: '[ -z "$HC" ] || curl -fsS -m 15 --retry 3 "$HC/fail" > /dev/null'

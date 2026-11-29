@@ -1,9 +1,10 @@
 name: Monthly backup check
 
-# Confirms the daily backups are really arriving and are real encrypted files.
-# It cannot decrypt them: the private key is deliberately NOT stored on GitHub. The full restore drill is run
-# by the owner with scripts/restore.sh (see motrox-platform/docs/operations.md). The same scripts are proven
-# on every code change by the "backup-selftest" job in Platform CI.
+# Confirms the weekly backup is really in the private bucket, is recent, is the only one kept, and is a real
+# encrypted file. It cannot decrypt it: the private key is deliberately NOT stored on GitHub. The full restore
+# drill is run by the owner with scripts/restore.sh (see motrox-platform/docs/operations.md). The same scripts
+# are proven on every code change by the "backup-selftest" job in Platform CI.
+# Uses the same BACKUP_S3_* secrets as the weekly backup.
 
 on:
   schedule:
@@ -12,39 +13,52 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
     steps:
-      - name: Find the newest backup
+      - name: Find the backup in the bucket
         id: latest
         run: |
-          json=$(gh api "repos/$REPO/actions/artifacts?per_page=100" --paginate --jq '.artifacts[] | select((.name | startswith("db-backup-")) and (.expired | not)) | {id, name, created_at, size_in_bytes}' | jq -s 'sort_by(.created_at) | reverse')
+          if [ -z "$BACKUP_S3_ENDPOINT" ] || [ -z "$BACKUP_S3_BUCKET" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::The BACKUP_S3_* secrets are not set."; exit 1
+          fi
+          json=$(aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3api list-objects-v2 --bucket "$BACKUP_S3_BUCKET" --prefix weekly/ --query 'Contents[?ends_with(Key, `.dump.age`)].{key: Key, size: Size, modified: LastModified}' --output json)
+          [ "$json" != "null" ] || json='[]'
           count=$(echo "$json" | jq 'length')
-          echo "backups still kept: $count"
-          if [ "$count" -eq 0 ]; then echo "::error::No backup artifacts found. The daily backup is not running."; exit 1; fi
-          echo "id=$(echo "$json" | jq -r '.[0].id')" >> "$GITHUB_OUTPUT"
-          echo "created=$(echo "$json" | jq -r '.[0].created_at')" >> "$GITHUB_OUTPUT"
-          echo "size=$(echo "$json" | jq -r '.[0].size_in_bytes')" >> "$GITHUB_OUTPUT"
+          echo "backups in the bucket: $count"
+          if [ "$count" -eq 0 ]; then echo "::error::No backup found. The weekly backup is not running."; exit 1; fi
+          if [ "$count" -gt 1 ]; then echo "::warning::$count backups found; expected exactly one. The clean-up after upload may have failed."; fi
+          newest=$(echo "$json" | jq 'sort_by(.modified) | reverse | .[0]')
+          echo "key=$(echo "$newest" | jq -r .key)" >> "$GITHUB_OUTPUT"
+          echo "size=$(echo "$newest" | jq -r .size)" >> "$GITHUB_OUTPUT"
+          echo "modified=$(echo "$newest" | jq -r .modified)" >> "$GITHUB_OUTPUT"
       - name: Is it recent and a sensible size?
+        env:
+          MODIFIED: ${{ steps.latest.outputs.modified }}
+          SIZE: ${{ steps.latest.outputs.size }}
         run: |
-          age_h=$(( ( $(date -u +%s) - $(date -u -d "${{ steps.latest.outputs.created }}" +%s) ) / 3600 ))
-          echo "newest backup is ${age_h} hours old, ${{ steps.latest.outputs.size }} bytes"
-          [ "$age_h" -le 48 ] || { echo "::error::Newest backup is older than 48 hours."; exit 1; }
-          [ "${{ steps.latest.outputs.size }}" -gt 1024 ] || { echo "::error::Newest backup is suspiciously small."; exit 1; }
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "$MODIFIED" +%s) ) / 3600 ))
+          echo "the backup is ${age_h} hours old, ${SIZE} bytes"
+          [ "$age_h" -le 216 ] || { echo "::error::The backup is older than 9 days (it should be replaced every Sunday)."; exit 1; }
+          [ "$SIZE" -gt 1024 ] || { echo "::error::The backup is suspiciously small."; exit 1; }
       - name: Is it a real encrypted file?
+        env:
+          KEY: ${{ steps.latest.outputs.key }}
         run: |
-          gh api "repos/$REPO/actions/artifacts/${{ steps.latest.outputs.id }}/zip" > latest.zip
-          unzip -q latest.zip -d latest
-          f=$(ls latest/*.dump.age | head -n 1)
-          head -c 21 "$f" | grep -q '^age-encryption.org/v1' || { echo "::error::Newest backup is not an age-encrypted file."; exit 1; }
-          echo "ok: $(basename "$f")"
+          aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3api get-object --bucket "$BACKUP_S3_BUCKET" --key "$KEY" --range bytes=0-20 head.bin > /dev/null
+          head -c 21 head.bin | grep -q '^age-encryption.org/v1' || { echo "::error::The backup is not an age-encrypted file."; exit 1; }
+          echo "ok: $KEY"
       - name: Tell Healthchecks
         if: always()
         env:
