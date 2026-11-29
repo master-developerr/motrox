@@ -13,7 +13,7 @@ window.MOTROX_CONFIG = {
     gtmId: 'GTM-PM725FTC',        /* Google Tag Manager: loads Google Analytics and Google Ads from inside the container */
     posthogKey: 'phc_x4TZd9af5t9obfqPJRppnGXCcEDjH9MSdKhNt6ATBuuV',            /* PostHog project key (starts with phc_) */
     posthogHost: 'https://eu.i.posthog.com', /* use https://us.i.posthog.com if the project is in the US region */
-    clarityId: '',                /* Microsoft Clarity project id */
+    clarityId: 'zla8lbx717',                /* Microsoft Clarity project id */
     /* Google tags run only on the real address, so test visits never reach the Analytics or Ads numbers. */
     gtmHosts: ['www.motroxauto.ae', 'motroxauto.ae'],
     /* PostHog and Clarity may also run on the preview address while testing. */

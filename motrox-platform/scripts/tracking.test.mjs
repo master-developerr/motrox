@@ -301,6 +301,7 @@ describe('the pages themselves', () => {
     expect(t.gtmId).toBe('GTM-PM725FTC');
     expect(t.posthogKey).toMatch(/^phc_[A-Za-z0-9]{20,80}$/);
     expect(t.posthogHost).toBe('https://eu.i.posthog.com');
+    expect(t.clarityId).toMatch(/^[a-z0-9]{6,20}$/);
     for (const h of [...t.gtmHosts, ...t.hosts]) expect(h).toMatch(/^(www\.)?motroxauto\.ae$|^motrox\.vercel\.app$/);
     expect(t.gtmHosts).not.toContain('motrox.vercel.app');
   });
