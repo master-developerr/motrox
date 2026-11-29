@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { CaptureRow, LeadRow } from '@motrox/shared';
 import { createApp, type Deps } from './app';
 import { runKeepAlive } from './keepalive';
+import { deliverBatch, type ClaimedDelivery } from './webhooks';
 
 export interface Env {
   SUPABASE_URL: string;
@@ -78,9 +79,30 @@ export default {
     return createApp(buildDeps(env)).fetch(request, env, ctx);
   },
 
-  // Daily cron (see wrangler.toml): one database read so the free project never pauses for inactivity.
-  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  // Two timers (see wrangler.toml):
+  //  - every 2 minutes: send queued CRM webhooks (the claim also keeps the database awake)
+  //  - daily 03:17 UTC: one database read plus a Healthchecks.io ping, so a silent failure is noticed
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const deps = buildDeps(env);
+    if (event.cron !== '17 3 * * *') {
+      const db = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+      ctx.waitUntil(
+        deliverBatch({
+          async claim(limit) {
+            const { data, error } = await db.rpc('claim_webhook_deliveries', { p_limit: limit });
+            if (error) throw new Error(error.code ?? 'db_error');
+            return (data ?? []) as ClaimedDelivery[];
+          },
+          async complete(id, ok, status, error) {
+            await db.rpc('complete_webhook_delivery', { p_id: id, p_ok: ok, p_status: status, p_error: error });
+          },
+          fetch: (url, init) => fetch(url, init),
+          now: () => Date.now(),
+          log: (e) => console.log(JSON.stringify(e)),
+        }),
+      );
+      return;
+    }
     ctx.waitUntil(
       runKeepAlive({
         checkDb: deps.checkDb,

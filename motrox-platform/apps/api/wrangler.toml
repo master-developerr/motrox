@@ -24,9 +24,10 @@ namespace_id = "1002"
   limit = 60
   period = 60
 
-# Daily keep-alive at 03:17 UTC (07:17 Dubai): one database read, then a ping to Healthchecks.io.
+# 03:17 UTC daily (07:17 Dubai): keep-alive, one database read, then a ping to Healthchecks.io.
+# Every 2 minutes: send queued CRM webhooks (Phase 15).
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 3 * * *", "*/2 * * * *"]
 
 # Secrets (set with `wrangler secret put`, never in this file):
 #   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY, HEALTHCHECK_KEEPALIVE_URL
