@@ -196,5 +196,12 @@ reset role;
 select public.t_check('...CRM B is gone', (select count(*) = 0 from public.webhook_endpoints where name = 'CRM B'));
 select public.t_check('...and its deliveries go with it', (select count(*) = 0 from public.webhook_deliveries d where not exists (select 1 from public.webhook_endpoints e where e.id = d.endpoint_id)));
 
+-- live updates: the admin hears about changes through Realtime, but the signing secret must never be sent ------
+select public.t_check('live updates: leads, entries and deliveries are published (when Realtime exists)',
+  not exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+  or (select count(*) = 3 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename in ('leads', 'lead_captures', 'webhook_deliveries')));
+select public.t_check('live updates: webhook_endpoints (it holds the signing secret) is never published',
+  not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'webhook_endpoints'));
+
 select count(*) as total, count(*) filter (where ok is true) as passed from public.t_results;
 rollback;

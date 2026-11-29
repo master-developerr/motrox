@@ -10,6 +10,7 @@ import { Label } from '../components/ui/label';
 import { Badge, Select } from '../components/ui/select';
 import { PAGE_SIZE, buildCaptureSearchOr, fmtDubai, timeAgo } from '../lib/format';
 import { supabase } from '../lib/supabase';
+import { useLiveRefresh } from '../lib/useLiveRefresh';
 
 interface CaptureRow {
   id: number;
@@ -32,7 +33,6 @@ interface CaptureRow {
 
 const COLUMNS =
   'id, client_reference, name, phone, email, vehicle, service_requested, ip_address, country, utm_source, utm_campaign, status, lead_id, update_count, first_seen_at, last_seen_at';
-const REFRESH_MS = 5000;
 
 function UnfinishedContent() {
   const [params, setParams] = useSearchParams();
@@ -106,14 +106,8 @@ function UnfinishedContent() {
     void load();
   }, [load]);
 
-  // live: refresh every few seconds while this tab is open and visible
-  useEffect(() => {
-    if (!live) return;
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
-    }, REFRESH_MS);
-    return () => clearInterval(t);
-  }, [live, load]);
+  // live: no timer. The database tells us when an entry is added or changed, and only then do we reload.
+  const link = useLiveRefresh(['lead_captures'], () => void load(), live);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -148,8 +142,8 @@ function UnfinishedContent() {
           <div className="flex items-center justify-between gap-3 text-sm text-gunmetal sm:col-span-3">
             <span className="flex items-center gap-2" role="status">
               <span className={live ? 'h-2.5 w-2.5 animate-pulse rounded-full bg-green-600' : 'h-2.5 w-2.5 rounded-full bg-alloy'} aria-hidden />
-              {live ? 'Live: refreshes every few seconds' : 'Paused'}
-              {updatedAt ? ` · updated ${Math.max(0, Math.round((now - updatedAt) / 1000))} s ago` : ''}
+              {!live ? 'Paused' : link === 'live' ? 'Live: updates the moment someone types or sends' : link === 'connecting' ? 'Connecting…' : 'Live connection lost: checking every 30 seconds'}
+              {updatedAt ? ` · list refreshed ${timeAgo(new Date(updatedAt).toISOString(), now)}` : ''}
             </span>
             <Button variant="outline" size="sm" onClick={() => setLive((v) => !v)}>
               {live ? 'Pause' : 'Resume'}
