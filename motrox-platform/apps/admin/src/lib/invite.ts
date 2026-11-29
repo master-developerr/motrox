@@ -20,7 +20,8 @@ export function captureLinkIntent(): void {
         : 'That link is not valid. Ask the owner to send a new invitation.',
     );
   }
-  if (params.get('access_token') || params.get('error')) {
+  // Never strip a hash that carries tokens: Supabase reads it after this runs and clears it itself.
+  if (params.get('error') && !params.get('access_token')) {
     history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 }

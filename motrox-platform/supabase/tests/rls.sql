@@ -110,7 +110,7 @@ select public.t_check('staff at aal1 sees zero leads', (select count(*) = 0 from
 select public.t_check('staff at aal1 sees zero audit rows', (select count(*) = 0 from public.audit_logs));
 select public.t_check('staff at aal1 cannot update a lead',
   public.t_rows($$update public.leads set internal_note = 'x' where client_reference = 'MX-AAAAAAAA'$$) = 0);
-select public.t_check('staff at aal1 cannot see the staff list', (select count(*) = 0 from public.staff));
+select public.t_check('staff at aal1 can read only their own staff row, not the team list', (select count(*) = 1 from public.staff));
 reset role;
 
 set local role authenticated;
