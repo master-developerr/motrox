@@ -1,0 +1,23 @@
+name = "motrox-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# Exact origins only. The Vercel preview now; production origin is added at launch (Phase 11).
+ALLOWED_ORIGINS = "https://motrox.vercel.app,http://localhost:3000,http://127.0.0.1:5500"
+
+# Workers rate limiting binding: 10 lead requests per minute per key (IP).
+# Verify the syntax against current Cloudflare docs when deploying.
+[[ratelimits]]
+name = "LEAD_LIMITER"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Secrets (set with `wrangler secret put`, never in this file):
+#   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY
+
+# Cron triggers (keep-alive) are added in Phase 8.
+# R2 bindings (lead inbox, backups) are added in Phase 14, once R2 is enabled.

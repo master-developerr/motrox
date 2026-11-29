@@ -1,0 +1,29 @@
+name: Platform CI
+
+on:
+  push:
+    paths: ['motrox-platform/**', '.github/workflows/platform-ci.yml']
+  pull_request:
+    paths: ['motrox-platform/**', '.github/workflows/platform-ci.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: motrox-platform
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: motrox-platform/package-lock.json
+      - run: npm ci
+      - run: npm run check:secrets
+      - run: npm run typecheck
+      - run: npm test
