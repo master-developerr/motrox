@@ -399,15 +399,36 @@
     var s=d.createElement('script'); s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.async=true; s.onload=draw; d.head.appendChild(s);
   }
 
+  function buildPayload(fd,form,key){
+    var payload={idempotency_key:key,form_variant:form.id==='dlg-form'?'dialog':'inline',attribution:attribution()};
+    ['name','phone','email','car','service','message','contact_pref','page','bot-field'].forEach(function(n){ var v=fd.get(n); if(v!=null) payload[n]=v.toString(); });
+    return payload;
+  }
+
+  /* Live capture: what has been typed so far is saved while the person types, even if they never press send, as soon as
+     there is a phone number or an email to reach them on. The server adds the IP address. It is silent, never delays
+     or blocks the form, and it uses the same key as the final send, so an entry that is sent turns from "not sent" into
+     "sent" instead of appearing twice. */
+  var LIVE=!!API&&CFG.liveCapture!==false;
+  function sendLive(form){
+    if(!LIVE||form.__sending) return;
+    var p=buildPayload(new FormData(form),form,form.__key||(form.__key=uuid()));
+    var reachable=(p.phone||'').replace(/\D/g,'').length>=7||/^\S+@\S+\.\S+$/.test(p.email||'');
+    if(!reachable||p['bot-field']) return;
+    var body=JSON.stringify(p);
+    if(body===form.__lastLive) return; /* nothing new since the last save */
+    form.__lastLive=body;
+    try{ fetch(API+'/captures',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:body}).catch(function(){ form.__lastLive=''; }); }catch(err){ form.__lastLive=''; }
+  }
+
   /* Saves the copy. Resolves when stored, rejects if that fails or takes over 6 seconds; the browser keeps retrying either way. */
   function saveInquiry(fd,form){
     var key=form.__key||(form.__key=uuid());
-    var payload={idempotency_key:key,form_variant:form.id==='dlg-form'?'dialog':'inline',attribution:attribution()};
-    ['name','phone','email','car','service','message','contact_pref','page','bot-field'].forEach(function(n){ var v=fd.get(n); if(v!=null) payload[n]=v.toString(); });
+    var payload=buildPayload(fd,form,key);
     if(form.__ts) payload.turnstile_token=form.__ts;
     pendingAdd({key:key,t:Date.now(),payload:payload});
     var sent=post(payload).then(function(){
-      if(form.__key===key) form.__key=null; /* the next enquiry from this form gets a fresh key */
+      if(form.__key===key){ form.__key=null; form.__lastLive=''; } /* the next enquiry from this form gets a fresh key */
       form.__ts=''; try{ if(window.turnstile&&form.__ts_id!=null) window.turnstile.reset(form.__ts_id); }catch(err){}
     });
     sent.catch(function(){});
@@ -428,13 +449,17 @@
     }
     form.addEventListener('input',function(e){ var f=e.target.closest('.field'); if(f&&f.classList.contains('bad')) f.classList.remove('bad'); });
     form.addEventListener('focusin',function(){ turnstileInit(form); },{once:true});
+    form.addEventListener('input',function(){ clearTimeout(form.__liveT); form.__liveT=setTimeout(function(){ sendLive(form); },1200); });
+    form.addEventListener('focusout',function(){ clearTimeout(form.__liveT); sendLive(form); });
+    window.addEventListener('pagehide',function(){ clearTimeout(form.__liveT); sendLive(form); });
+    d.addEventListener('visibilitychange',function(){ if(d.visibilityState==='hidden'){ clearTimeout(form.__liveT); sendLive(form); } });
     form.addEventListener('submit',function(e){
       e.preventDefault();
       if(!check()) return;
       if(form.__sending) return;
       var key=form.__key||(form.__key=uuid());
       var fd=new FormData(form), url=waText(fd,refOf(key));
-      form.__sending=true;
+      form.__sending=true; clearTimeout(form.__liveT);
       btn.disabled=true; var label=btn.innerHTML; btn.textContent='Opening WhatsApp…';
       var done=function(){ form.__sending=false; btn.disabled=false; btn.innerHTML=label; };
       status.className='form-status ok';
