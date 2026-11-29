@@ -37,7 +37,15 @@ begin
 exception when others then
   return true;
 end $$;
-grant execute on function public.t_check(text, boolean), public.t_denied(text), public.t_fails(text) to public;
+create function public.t_rows(stmt text) returns bigint
+  language plpgsql as $$
+declare n bigint;
+begin
+  execute stmt;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on function public.t_check(text, boolean), public.t_denied(text), public.t_fails(text), public.t_rows(text) to public;
 
 -- the owner adds endpoints ----------------------------------------------------------------------------------
 set local role authenticated;
@@ -103,28 +111,28 @@ select public.t_check('repeating the same enquiry (a retry) queues nothing more'
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c2","role":"authenticated","aal":"aal2"}', true);
 select public.t_check('staff marks the enquiry Contacted',
-  (with u as (update public.leads set status = 'contacted' where client_reference = 'MX-C0000001' returning 1) select count(*) = 1 from u));
+  public.t_rows($$update public.leads set status = 'contacted' where client_reference = 'MX-C0000001'$$) = 1);
 reset role;
 select public.t_check('a lead.status_changed event is queued for CRM A only',
   (select count(*) = 1 from public.webhook_deliveries d join public.outbox_events o on o.id = d.event_id join public.webhook_endpoints e on e.id = d.endpoint_id
     where o.event_type = 'lead.status_changed' and e.name = 'CRM A')
   and (select count(*) = 0 from public.webhook_deliveries d join public.outbox_events o on o.id = d.event_id join public.webhook_endpoints e on e.id = d.endpoint_id
     where o.event_type = 'lead.status_changed' and e.name = 'CRM B'));
-select public.t_check('a note change does not queue an event', (
-  with u as (update public.leads set internal_note = 'called' where client_reference = 'MX-C0000001' returning 1)
-  select (select count(*) from public.outbox_events where event_type = 'lead.status_changed') = 1 from u));
+select public.t_check('a note change does not queue an event',
+  public.t_rows($$update public.leads set internal_note = 'called' where client_reference = 'MX-C0000001'$$) = 1);
+select public.t_check('...still exactly one status-changed event', (select count(*) = 1 from public.outbox_events where event_type = 'lead.status_changed'));
 
 -- the worker claims, sends and reports ---------------------------------------------------------------------
 set local role service_role;
 select public.t_check('claim hands out due deliveries with address and secret', (select count(*) = 3 and bool_and(out_secret like 'whsec_%' and out_url like 'https://%') from public.claim_webhook_deliveries(10)));
 select public.t_check('a second claim straight after gets nothing (they are leased)', (select count(*) = 0 from public.claim_webhook_deliveries(10)));
 select public.t_check('a failure schedules a retry about a minute later',
-  (select public.complete_webhook_delivery(d.id, false, 500, 'HTTP 500') is null from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM B' limit 1));
+  (select public.complete_webhook_delivery(d.id, false, 500, 'HTTP 500')::text is not null from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM B' limit 1));
 reset role;
 select public.t_check('...still waiting, 1 try, next attempt in the future', (select state = 'pending' and attempts = 1 and last_status = 500 and next_attempt_at > now() and next_attempt_at < now() + interval '2 minutes'
   from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM B'));
 set local role service_role;
-select public.t_check('success is recorded', (select public.complete_webhook_delivery(d.id, true, 200, null) is null from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM A' and d.state = 'pending' order by d.id limit 1));
+select public.t_check('success is recorded', (select public.complete_webhook_delivery(d.id, true, 200, null)::text is not null from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id where e.name = 'CRM A' and d.state = 'pending' order by d.id limit 1));
 select public.t_check('after 8 failed tries a delivery is marked failed',
   (select count(*) = 7 from (select public.complete_webhook_delivery(d.id, false, 503, 'HTTP 503')
      from public.webhook_deliveries d join public.webhook_endpoints e on e.id = d.endpoint_id, generate_series(1, 7) g where e.name = 'CRM B') s));
@@ -137,18 +145,20 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal2"}', true);
 select public.t_check('owner sees the history with the lead reference',
   (select count(*) >= 3 and bool_or(o.lead_reference = 'MX-C0000001') from public.webhook_deliveries d join public.outbox_events o on o.id = d.event_id));
-select public.t_check('owner retries a failed delivery', (select public.retry_webhook_delivery(d.id) is null from public.webhook_deliveries d where d.state = 'failed' limit 1));
+select public.t_check('owner retries a failed delivery', not public.t_fails($$select public.retry_webhook_delivery(d.id) from public.webhook_deliveries d where d.state = 'failed' limit 1$$));
 reset role;
 select public.t_check('...it is waiting again from zero tries', (select count(*) = 1 from public.webhook_deliveries where state = 'pending' and attempts = 0 and next_attempt_at <= now() + interval '1 second'));
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal2"}', true);
-select public.t_check('owner sends a test event', (select public.send_test_webhook(e.id) is null from public.webhook_endpoints e where e.name = 'CRM A'));
-select public.t_check('owner pauses CRM A', (select public.set_webhook_active(e.id, false) is null from public.webhook_endpoints e where e.name = 'CRM A'));
+select public.t_check('owner sends a test event', not public.t_fails($$select public.send_test_webhook(e.id) from public.webhook_endpoints e where e.name = 'CRM A'$$));
+select public.t_check('owner pauses CRM A', not public.t_fails($$select public.set_webhook_active(e.id, false) from public.webhook_endpoints e where e.name = 'CRM A'$$));
 select public.t_check('a test cannot be sent to a paused endpoint', public.t_fails($$select public.send_test_webhook(e.id) from public.webhook_endpoints e where e.name = 'CRM A'$$));
 select public.t_check('owner makes a new secret for CRM B (different, same length)',
   (select length(public.rotate_webhook_secret(e.id)) = 70 from public.webhook_endpoints e where e.name = 'CRM B'));
 reset role;
+select public.t_check('the test event was queued for CRM A', (select count(*) = 1 from public.webhook_deliveries d join public.outbox_events o on o.id = d.event_id where o.event_type = 'test.ping'));
+select public.t_check('CRM A is now paused', (select count(*) = 1 from public.webhook_endpoints where name = 'CRM A' and not is_active));
 
 set local role service_role;
 select public.t_check('a paused endpoint is skipped by the worker (its waiting deliveries stay waiting)',
@@ -171,8 +181,9 @@ alter table public.outbox_events drop constraint t_boom;
 -- deleting an endpoint removes its deliveries ----------------------------------------------------------------
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal2"}', true);
-select public.t_check('owner deletes CRM B', (select public.delete_webhook_endpoint(e.id) is null from public.webhook_endpoints e where e.name = 'CRM B'));
+select public.t_check('owner deletes CRM B', not public.t_fails($$select public.delete_webhook_endpoint(e.id) from public.webhook_endpoints e where e.name = 'CRM B'$$));
 reset role;
+select public.t_check('...CRM B is gone', (select count(*) = 0 from public.webhook_endpoints where name = 'CRM B'));
 select public.t_check('...and its deliveries go with it', (select count(*) = 0 from public.webhook_deliveries d where not exists (select 1 from public.webhook_endpoints e where e.id = d.endpoint_id)));
 
 select count(*) as total, count(*) filter (where ok is true) as passed from public.t_results;
