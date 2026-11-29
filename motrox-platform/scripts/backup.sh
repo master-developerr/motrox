@@ -15,6 +15,10 @@ set -euo pipefail
 out="${1:?usage: backup.sh OUTPUT_FILE}"
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL is not set}"
 : "${AGE_PUBLIC_KEY:?AGE_PUBLIC_KEY is not set}"
+case "$SUPABASE_DB_URL" in
+  postgresql://*|postgres://*) ;;
+  *) echo "SUPABASE_DB_URL must start with postgresql:// (copy the whole 'Session pooler' connection string from Supabase, Connect, and replace [YOUR-PASSWORD] with the database password)." >&2; exit 2 ;;
+esac
 case "$AGE_PUBLIC_KEY" in
   age1*) ;;
   *) echo "AGE_PUBLIC_KEY must be the public key (age1...). Never put the private key here." >&2; exit 2 ;;
