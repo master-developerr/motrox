@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 
-export type LiveState = 'connecting' | 'live' | 'reconnecting';
+export type LiveState = 'connecting' | 'live' | 'offline';
 
 /** How long to wait after the last change before reloading, so a burst of changes causes one reload. */
 export const LIVE_SETTLE_MS = 400;
-/** Only used while the live connection is down: a slow safety check instead of constant polling. */
-export const LIVE_FALLBACK_MS = 30_000;
 /** If the live connection has not opened by then, load once anyway. */
 export const LIVE_FIRST_LOAD_MS = 3000;
 
@@ -21,7 +19,8 @@ export const LIVE_FIRST_LOAD_MS = 3000;
  * - Runs `refresh` once when the connection (re)opens, so nothing that happened while it was down is missed
  *   (this is also what loads a screen that has no first load of its own).
  * - Runs `refresh` once when the browser tab becomes visible again.
- * - If the connection is down it falls back to one check every 30 seconds (only while the tab is visible).
+ * - There is no timer. If the connection is down the screen says so and offers a Refresh button; the client
+ *   library keeps trying to reconnect by itself, and a reload runs the moment it succeeds.
  */
 export function useLiveRefresh(tables: string[], refresh: () => void, enabled = true): LiveState {
   const [state, setState] = useState<LiveState>('connecting');
@@ -58,7 +57,7 @@ export function useLiveRefresh(tables: string[], refresh: () => void, enabled = 
         setState('live');
         run();
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-        setState('reconnecting');
+        setState('offline');
       }
     });
 
@@ -75,15 +74,6 @@ export function useLiveRefresh(tables: string[], refresh: () => void, enabled = 
       void supabase.removeChannel(channel);
     };
   }, [key, enabled]);
-
-  // Safety net only while the connection is down.
-  useEffect(() => {
-    if (!enabled || state === 'live') return;
-    const t = setInterval(() => {
-      if (document.visibilityState === 'visible') latest.current();
-    }, LIVE_FALLBACK_MS);
-    return () => clearInterval(t);
-  }, [enabled, state]);
 
   return enabled ? state : 'connecting';
 }

@@ -142,12 +142,17 @@ function UnfinishedContent() {
           <div className="flex items-center justify-between gap-3 text-sm text-gunmetal sm:col-span-3">
             <span className="flex items-center gap-2" role="status">
               <span className={live ? 'h-2.5 w-2.5 animate-pulse rounded-full bg-green-600' : 'h-2.5 w-2.5 rounded-full bg-alloy'} aria-hidden />
-              {!live ? 'Paused' : link === 'live' ? 'Live: updates the moment someone types or sends' : link === 'connecting' ? 'Connecting…' : 'Live connection lost: checking every 30 seconds'}
+              {!live ? 'Paused' : link === 'live' ? 'Live: updates the moment someone types or sends' : link === 'connecting' ? 'Connecting…' : 'Live connection is down. Press Refresh; it reconnects by itself.'}
               {updatedAt ? ` · list refreshed ${timeAgo(new Date(updatedAt).toISOString(), now)}` : ''}
             </span>
-            <Button variant="outline" size="sm" onClick={() => setLive((v) => !v)}>
-              {live ? 'Pause' : 'Resume'}
-            </Button>
+            <span className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => void load()}>
+                Refresh
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setLive((v) => !v)}>
+                {live ? 'Pause' : 'Resume'}
+              </Button>
+            </span>
           </div>
         </CardContent>
       </Card>
