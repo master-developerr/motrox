@@ -1,0 +1,75 @@
+# Tracking (Phase 10)
+
+How visitor measurement works on the Motrox website. The code is `assets/js/tracking.js`; its settings are in `assets/js/config.js`. The admin never loads any of it.
+
+## The rules it follows
+
+1. **Nothing loads and nothing is stored until the visitor presses Accept.** Before that there is no Google tag, no Clarity, no PostHog request, no cookie and no visitor id. A remembered "No thanks" and the browser's Global Privacy Control signal are both treated as no.
+2. **No personal data ever leaves.** Every event goes through `mxTrack(event, props)`, which keeps only the allow-listed properties below and drops anything that looks like an email, a phone number or an advertising click id. Names, phones, emails, car details, messages, IP addresses and click ids are never sent to an analytics tool.
+3. **Tracking can never break the site.** The form code calls `mxTrack` inside a try block; if tracking is off or broken the form behaves exactly as before.
+4. **Off by default.** A tool with an empty id does not load. A tool only runs on the addresses listed in the config.
+
+## Settings (`window.MOTROX_CONFIG.tracking`)
+
+| Setting | Meaning |
+| --- | --- |
+| `gtmId` | Google Tag Manager container (`GTM-PM725FTC`, carried over from the old site). Google Analytics 4 and Google Ads are configured **inside** the container, not in code. |
+| `posthogKey`, `posthogHost` | PostHog project key (`phc_...`, public) and region host (`https://eu.i.posthog.com` or `https://us.i.posthog.com`). |
+| `clarityId` | Microsoft Clarity project id (public). |
+| `gtmHosts` | Addresses where Google tags run. **Only the real domain**, so test visits never reach the Analytics or Ads numbers. |
+| `hosts` | Addresses where PostHog and Clarity run (the real domain and the Vercel preview, so they can be tested). |
+
+All values are public. Putting a key in `config.js` is safe.
+
+## What the visitor sees
+
+A small bar at the bottom of the page, shown once: "Accept" and "No thanks" with equal weight, a link to the privacy policy, remembered for 12 months. It only appears when at least one tool is configured for the current address. The choice can be reopened from any link to `#cookie-settings` (the privacy page and footer can use this once you approve adding the link).
+
+## The events
+
+| Event | When | Properties |
+| --- | --- | --- |
+| `page_view` | Every page, after Accept | `page_type` |
+| `service_view` | A page under `/services/` | `service_slug`, `page_type` |
+| `enquiry_form_started` | First typing in an enquiry form (once per form per page) | `form_variant` (`inline` or `dialog`), `page_type` |
+| `enquiry_form_validation_error` | The form is sent with a missing or invalid field | `fields` (field names only), `form_variant` |
+| `generate_lead` | A valid form is sent and WhatsApp opens | `form_variant`, `service_label`, `contact_pref` |
+| `enquiry_saved` / `enquiry_save_failed` | The copy was stored / was not (`slow`, `http_500`, `network`...) | `outcome`, `form_variant` |
+| `whatsapp_click` | A WhatsApp button outside the form | `location` |
+| `phone_click` | Any `tel:` link | `location` |
+| `offer_quiz_step` | A new question shown on the offer page | `step`, `service_label`, `page_type` |
+| `offer_whatsapp_send` | "Send on WhatsApp" on the offer page | `service_label`, `page_type` |
+| `promotion_clicked` | A link with a `data-promo="id"` attribute | `promotion_id` |
+
+`location` is one of `header`, `footer`, `mobile_bar`, or the id of the section. `page_type` is one of `home`, `service_index`, `service`, `blog_index`, `blog_post`, `offer`, `about`, `contact`, `gallery`, `social`, `legal`, `thank_you`, `not_found`, `other`.
+
+There are currently no promotion links on the site; add `data-promo="spring-offer"` to a link when you run one.
+
+## Google Tag Manager setup (done in the container, not in code)
+
+Every event is pushed to `dataLayer` as `{ event: "<name>", ...properties }`. In GTM:
+
+1. **GA4 Configuration tag** (`G-SCP9T88S3G`) on All Pages. It sends GA4's own page view. The `page_view` event above is for the data layer and PostHog; do **not** also build a GA4 event tag on it, or page views double count.
+2. One **Custom Event trigger** per event above, and one **GA4 Event tag** for each you want in GA4 (at least `generate_lead`, `whatsapp_click`, `phone_click`, `offer_whatsapp_send`).
+3. **Google Ads conversions** (`AW-10884387454`): attach the primary "Lead form" conversion to the `generate_lead` trigger and the primary offer conversion to `offer_whatsapp_send`; "WhatsApp click" and "Call click" are secondary. Remove the old conversions tied to `contactpage.php`.
+4. Turn on **Consent Mode** checks in the container's tags (built-in consent settings). The site sets all four signals to `denied` before anything loads and updates them to `granted` on Accept.
+5. GA4 audiences (build in GA4, not in code): viewed a service but did not submit; started the form but did not submit; visited the offer page; submitted in the last 30 days (exclusion).
+
+## PostHog
+
+The site sends events directly to PostHog's capture address (no PostHog script is loaded, so there is no autocapture, no cookie and nothing to mask). Events are anonymous: a random id kept in the browser after Accept and `$process_person_profile: false`. In the PostHog project settings, switch on **Discard client IP data** so PostHog does not keep visitors' IP addresses.
+
+## Microsoft Clarity
+
+Clarity loads only after Accept and is told consent is granted. Every form, input, the form status message and the offer quiz are marked `data-clarity-mask="True"`, so they are hidden from recordings whatever the project masking setting is. Also set **Masking mode: Strict** in the Clarity project settings.
+
+## Going live
+
+1. Add the PostHog key and the Clarity id to `config.js` (a pull request, merged by you).
+2. Check on the preview address that the bar appears, Accept loads the tools, and a test recording shows the form hidden.
+3. Approve the privacy page changes (the tools, what they collect, how long, how to withdraw), and have your advisor review them (UAE data-protection law and the ad-platform terms).
+4. Point the real domain at the site. Google tags start working there automatically because `gtmHosts` lists it.
+
+## Tests
+
+`scripts/tracking.test.mjs` and `scripts/tracking-site.test.mjs` run the real files in a simulated browser: nothing loads before Accept, "No thanks" and Global Privacy Control load nothing, personal data is dropped, every event fires with the right properties, and the enquiry form works unchanged with tracking on, off or broken.
