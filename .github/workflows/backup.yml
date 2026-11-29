@@ -1,0 +1,67 @@
+name: Daily backup
+
+# Encrypted copy of the database, kept as a private workflow artifact for 30 days.
+# Interim home: moves to Cloudflare R2 in Phase 14. Needs three repository secrets (see FINAL BUILD PLAN.md, B3):
+#   SUPABASE_DB_URL      session-pooler connection string
+#   AGE_PUBLIC_KEY       public key only (age1...); the private key stays offline with the owner
+#   HC_BACKUP_URL        Healthchecks.io ping address for "backup" (optional but recommended)
+
+on:
+  schedule:
+    - cron: '40 2 * * *' # 06:40 Dubai
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Are the secrets set?
+        id: cfg
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          if [ -n "$DB" ] && [ -n "$KEY" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "::warning::SUPABASE_DB_URL or AGE_PUBLIC_KEY is not set, so no backup was made."; fi
+      - name: Install PostgreSQL 17 client and age
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17 age
+      - name: Dump and encrypt
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AGE_PUBLIC_KEY: ${{ secrets.AGE_PUBLIC_KEY }}
+        run: |
+          mkdir -p out
+          echo "stamp=$(date -u +%Y%m%dT%H%MZ)" >> "$GITHUB_ENV"
+          bash motrox-platform/scripts/backup.sh "out/motrox-$(date -u +%Y%m%dT%H%MZ).dump.age"
+      - name: Upload (encrypted file only)
+        if: steps.cfg.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.stamp }}
+          path: out/*.dump.age
+          retention-days: 30
+          if-no-files-found: error
+      - name: Tell Healthchecks it worked
+        if: steps.cfg.outputs.run == 'true' && success()
+        env:
+          HC: ${{ secrets.HC_BACKUP_URL }}
+        run: '[ -z "$HC" ] || curl -fsS -m 15 --retry 3 "$HC" > /dev/null'
+      - name: Tell Healthchecks it failed
+        if: steps.cfg.outputs.run == 'true' && failure()
+        env:
+          HC: ${{ secrets.HC_BACKUP_URL }}
+        run: '[ -z "$HC" ] || curl -fsS -m 15 --retry 3 "$HC/fail" > /dev/null'

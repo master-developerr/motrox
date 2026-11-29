@@ -1,0 +1,55 @@
+name: Monthly backup check
+
+# Confirms the daily backups are really arriving and are real encrypted files.
+# It cannot decrypt them: the private key is deliberately NOT stored on GitHub. The full restore drill is run
+# by the owner with scripts/restore.sh (see motrox-platform/docs/operations.md). The same scripts are proven
+# on every code change by the "backup-selftest" job in Platform CI.
+
+on:
+  schedule:
+    - cron: '15 5 1 * *' # 1st of each month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Find the newest backup
+        id: latest
+        run: |
+          json=$(gh api "repos/$REPO/actions/artifacts?per_page=100" --paginate --jq '.artifacts[] | select((.name | startswith("db-backup-")) and (.expired | not)) | {id, name, created_at, size_in_bytes}' | jq -s 'sort_by(.created_at) | reverse')
+          count=$(echo "$json" | jq 'length')
+          echo "backups still kept: $count"
+          if [ "$count" -eq 0 ]; then echo "::error::No backup artifacts found. The daily backup is not running."; exit 1; fi
+          echo "id=$(echo "$json" | jq -r '.[0].id')" >> "$GITHUB_OUTPUT"
+          echo "created=$(echo "$json" | jq -r '.[0].created_at')" >> "$GITHUB_OUTPUT"
+          echo "size=$(echo "$json" | jq -r '.[0].size_in_bytes')" >> "$GITHUB_OUTPUT"
+      - name: Is it recent and a sensible size?
+        run: |
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "${{ steps.latest.outputs.created }}" +%s) ) / 3600 ))
+          echo "newest backup is ${age_h} hours old, ${{ steps.latest.outputs.size }} bytes"
+          [ "$age_h" -le 48 ] || { echo "::error::Newest backup is older than 48 hours."; exit 1; }
+          [ "${{ steps.latest.outputs.size }}" -gt 1024 ] || { echo "::error::Newest backup is suspiciously small."; exit 1; }
+      - name: Is it a real encrypted file?
+        run: |
+          gh api "repos/$REPO/actions/artifacts/${{ steps.latest.outputs.id }}/zip" > latest.zip
+          unzip -q latest.zip -d latest
+          f=$(ls latest/*.dump.age | head -n 1)
+          head -c 21 "$f" | grep -q '^age-encryption.org/v1' || { echo "::error::Newest backup is not an age-encrypted file."; exit 1; }
+          echo "ok: $(basename "$f")"
+      - name: Tell Healthchecks
+        if: always()
+        env:
+          HC: ${{ secrets.HC_VERIFY_URL }}
+          JOB: ${{ job.status }}
+        run: |
+          [ -n "$HC" ] || exit 0
+          if [ "$JOB" = "success" ]; then curl -fsS -m 15 --retry 3 "$HC" > /dev/null; else curl -fsS -m 15 --retry 3 "$HC/fail" > /dev/null; fi

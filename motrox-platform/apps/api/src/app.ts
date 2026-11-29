@@ -50,6 +50,13 @@ export function createApp(deps: Deps) {
     c.set('outcome', 'ok');
     await next();
     c.header('X-Request-Id', c.get('requestId'));
+    // The API only ever returns JSON: forbid sniffing, framing, scripts and referrers outright.
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    c.header('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
+    c.header('Cross-Origin-Resource-Policy', 'cross-origin'); // the website calls this from another origin
     deps.log({
       request_id: c.get('requestId'),
       route: new URL(c.req.url).pathname,

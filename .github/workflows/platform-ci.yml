@@ -5,6 +5,8 @@ on:
     paths: ['motrox-platform/**', '.github/workflows/platform-ci.yml']
   pull_request:
     paths: ['motrox-platform/**', '.github/workflows/platform-ci.yml']
+  schedule:
+    - cron: '23 4 * * 1' # weekly: a new advisory in an old dependency should not wait for the next code change
 
 permissions:
   contents: read
@@ -27,4 +29,65 @@ jobs:
       - run: npm run check:secrets
       - run: npm run typecheck
       - run: npm test
+      - name: Dependency audit (fails on high or critical)
+        run: npm audit --audit-level=high
       - run: npm run build -w @motrox/admin
+      - name: Scan the built admin app for secrets and source maps
+        run: node scripts/check-bundle.mjs
+
+  # Proves the backup scripts: dump, encrypt, decrypt with the right and wrong key, restore, compare row counts.
+  # Uses a throwaway database and a key made on the spot, so it needs no secrets.
+  backup-selftest:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-throwaway
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: ci-throwaway
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL 17 client and age
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -q postgresql-client-17 age
+          pg_dump --version
+          age --version
+      - run: bash scripts/backup-selftest.sh
+
+  # Runs the row-security and access-request tests against the real (dev) database.
+  # Everything inside happens in one transaction that is rolled back. Skipped quietly until the
+  # SUPABASE_DB_URL secret exists (and for pull requests from forks and Dependabot, which never get secrets).
+  database-tests:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: database-tests
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is the database secret available?
+        id: cfg
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -n "$DB" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "::notice::SUPABASE_DB_URL is not set, so the database tests were skipped."; fi
+      - name: Row-security tests
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/rls.sql
+      - name: Access-request tests
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/access.sql
