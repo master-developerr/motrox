@@ -23,6 +23,8 @@ interface ReleaseRow {
   created_at: string;
   deploy_state: ReleaseState;
   deploy_message: string | null;
+  /** Set when the old saved copy was removed to keep the database small (migration 019). Absent before it is applied. */
+  thinned_at?: string | null;
 }
 
 const STATE_STYLE: Record<ReleaseState, string> = {
@@ -45,16 +47,13 @@ function ContentScreen({ me }: { me: Identity }) {
   const [confirmRestore, setConfirmRestore] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    const [rel, changes] = await Promise.all([
-      supabase
-        .from('content_releases')
-        .select('version, note, restored_from, created_by, created_at, deploy_state, deploy_message')
-        .order('version', { ascending: false })
-        .limit(30),
-      supabase.rpc('content_has_changes'),
-    ]);
+    const COLUMNS = 'version, note, restored_from, created_by, created_at, deploy_state, deploy_message';
+    const list = (columns: string) => supabase.from('content_releases').select(columns).order('version', { ascending: false }).limit(30);
+    const [first, changes] = await Promise.all([list(`${COLUMNS}, thinned_at`), supabase.rpc('content_has_changes')]);
+    // before migration 019 the thinned_at column does not exist: ask again without it so this screen keeps working
+    const rel = first.error ? await list(COLUMNS) : first;
     if (rel.error) return setError('Could not load the releases. Reload the page.');
-    setReleases((rel.data ?? []) as ReleaseRow[]);
+    setReleases((rel.data ?? []) as unknown as ReleaseRow[]);
     setHasChanges(changes.data === true);
   }, []);
 
@@ -195,7 +194,9 @@ function ContentScreen({ me }: { me: Identity }) {
                               Try the build again
                             </Button>
                           ) : null}
-                          {confirmRestore === r.version ? (
+                          {r.thinned_at ? (
+                            <span className="self-center text-sm text-gunmetal" title="The saved copy of this release was removed to keep the database small.">Old copy removed</span>
+                          ) : confirmRestore === r.version ? (
                             <>
                               <Button size="sm" disabled={busy !== null} onClick={() => { setConfirmRestore(null); void act('restore' + r.version, () => supabase.rpc('restore_release', { p_version: r.version }), `Release ${r.version} restored as a new release. The website is being rebuilt.`); }}>
                                 Yes, restore release {r.version}

@@ -67,7 +67,7 @@ function LeadContent({ id }: { id: string }) {
   const [visitor, setVisitor] = useState<{ ip_address: string | null; country: string | null; first_seen_at: string; update_count: number } | null>(null);
 
   const load = useCallback(async () => {
-    const { data, error: loadError } = await supabase.from('leads').select('*').eq('id', id).maybeSingle();
+    const { data, error: loadError } = await supabase.from('leads').select('id, client_reference, name, phone, email, vehicle, service_requested, message, contact_pref, source_page, form_variant, landing_page, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content, gclid, gbraid, wbraid, fbclid, verification, possible_duplicate, status, internal_note, status_changed_at, status_changed_by, created_at, updated_at').eq('id', id).maybeSingle();
     if (loadError) {
       setError('Could not load this enquiry. Check your connection and try again.');
       return;

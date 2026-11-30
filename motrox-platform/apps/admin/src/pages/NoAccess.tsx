@@ -56,7 +56,9 @@ function Blocked({ state }: { state: GateState }) {
           ? 'You already have a request waiting.'
           : insertError.code === '42501'
             ? `A recent request was declined. You can ask again ${WAIT_DAYS} days after it.`
-            : 'Could not send your request. Try again in a moment.',
+            : insertError.code === '54000'
+              ? 'You have sent several requests today. Try again tomorrow.'
+              : 'Could not send your request. Try again in a moment.',
       );
     } else {
       await load();

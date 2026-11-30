@@ -67,6 +67,8 @@ jobs:
   # Runs the row-security and access-request tests against the real (dev) database.
   # Everything inside happens in one transaction that is rolled back. Skipped quietly until the
   # SUPABASE_DB_URL secret exists (and for pull requests from forks and Dependabot, which never get secrets).
+  # If a SUPABASE_TEST_DB_URL secret exists (a second free Supabase project kept only for tests) the tests use that instead,
+  # so they never touch the project that holds real customer data. See docs/SUPABASE_BUDGET.md.
   database-tests:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -78,28 +80,28 @@ jobs:
       - name: Is the database secret available?
         id: cfg
         env:
-          DB: ${{ secrets.SUPABASE_DB_URL }}
+          DB: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ -n "$DB" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "::notice::SUPABASE_DB_URL is not set, so the database tests were skipped."; fi
       - name: Row-security tests
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/rls.sql
       - name: Access-request tests
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/access.sql
       - name: CRM connectivity tests
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/crm.sql
       - name: Content management tests (skipped until migration 012 is applied)
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.site_settings') is not null")" = "t" ]; then
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/content.sql
@@ -109,7 +111,7 @@ jobs:
       - name: Content edit tests (skipped until migration 013 is applied)
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.content_overrides') is not null")" = "t" ]; then
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/overrides.sql
@@ -119,7 +121,7 @@ jobs:
       - name: Media library tests (skipped until migration 014 is applied)
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.media') is not null")" = "t" ]; then
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/media.sql
@@ -129,7 +131,7 @@ jobs:
       - name: Gallery tests (skipped until migration 015 is applied)
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.gallery_items') is not null")" = "t" ]; then
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/gallery.sql
@@ -139,7 +141,7 @@ jobs:
       - name: Reviews tests (skipped until migration 018 is applied)
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.reviews') is not null")" = "t" ]; then
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/reviews.sql
@@ -149,7 +151,7 @@ jobs:
       - name: Blog tests (skipped until migration 016 is applied)
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.blog_posts') is not null")" = "t" ]; then
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/blog.sql
@@ -159,10 +161,20 @@ jobs:
       - name: System, retention and export tests (skipped until migration 017 is applied)
         if: steps.cfg.outputs.run == 'true'
         env:
-          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
         run: |
           if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.system_heartbeats') is not null")" = "t" ]; then
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/system.sql
           else
             echo "::notice::Migration 017 is not applied to the database yet, so the system tests were skipped."
+          fi
+      - name: Free-plan budget guard tests (skipped until migration 019 is applied)
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regprocedure('public.budget_info()') is not null")" = "t" ]; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/budget.sql
+          else
+            echo "::notice::Migration 019 is not applied to the database yet, so the budget guard tests were skipped."
           fi

@@ -141,6 +141,7 @@ export function publishErrorMessage(message: string | undefined): string {
   if (m.includes('owner_only')) return 'Only an owner can publish or restore. Ask an owner to do it.';
   if (m.includes('publish_rate_limited')) return 'Too many releases in the last hour. Wait a little and try again.';
   if (m.includes('release_not_found')) return 'That release no longer exists. Reload the page.';
+  if (m.includes('release_thinned')) return 'That release is too old to restore: its saved copy was removed to keep the database small. Restore a newer release.';
   // show the database's own words too, so a developer can see the cause (this once hid "DELETE requires a WHERE clause")
   const detail = m.replace(/\s+/g, ' ').trim().slice(0, 160);
   return detail ? `That did not work (${detail}). Reload the page and try again; if it keeps happening, tell the developer.` : 'That did not work. Reload the page and try again.';

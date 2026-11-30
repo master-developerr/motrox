@@ -44,7 +44,7 @@ function DashboardContent({ name }: { name: string }) {
   const load = useCallback(() => {
     supabase
       .from('lead_stats')
-      .select('*')
+      .select('total, new_count, contacted_count, closed_count, today_count')
       .single()
       .then(({ data, error }) => (error || !data ? setFailed(true) : setStats(data as Stats)));
     supabase

@@ -49,7 +49,7 @@ function BlogEditorContent() {
   useEffect(() => {
     loadUploaded().then((l) => setUploaded(new Map(l.map((m) => [m.id, m])))).catch(() => undefined);
     loadPageIndex().then((p) => setServiceChoices(p.filter((x) => x.group === 'services' && x.page !== 'services/index.html'))).catch(() => undefined);
-    supabase.from('blog_posts').select('category').then(({ data }) => setCategories([...new Set(((data ?? []) as { category: string }[]).map((r) => r.category))].sort()));
+    supabase.from('blog_posts').select('category').limit(500).then(({ data }) => setCategories([...new Set(((data ?? []) as { category: string }[]).map((r) => r.category))].sort()));
   }, []);
 
   useEffect(() => {
