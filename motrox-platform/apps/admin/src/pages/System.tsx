@@ -170,7 +170,7 @@ function SystemContent() {
           <p className="mt-1 max-w-3xl text-gunmetal">Is everything running, how full is the database, who has signed in, and how long customer details are kept. Owners only.</p>
         </div>
         <span className="flex gap-2">
-          <Link to="/export" className="inline-flex items-center rounded-full border border-concrete bg-white px-4 py-2 text-sm font-medium hover:bg-paper">Export enquiries (CSV)</Link>
+          <Link to="/export" className="inline-flex items-center rounded-full border border-concrete bg-white px-4 py-2 text-sm font-medium hover:bg-paper">Export to CSV</Link>
           <Button variant="outline" size="sm" onClick={() => void load()}>Refresh</Button>
         </span>
       </div>
