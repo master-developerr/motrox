@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { HousekeepingCard } from '../components/HousekeepingCard';
 import { Protected } from '../components/Protected';
 import { FormError } from '../components/AuthShell';
 import { Button } from '../components/ui/button';
@@ -234,6 +235,7 @@ function SystemContent() {
           </section>
 
           <RetentionCard key={settings.updated_at} settings={settings} runs={runs} reload={() => void load()} />
+          <HousekeepingCard />
         </>
       )}
     </div>

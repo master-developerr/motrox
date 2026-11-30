@@ -78,6 +78,7 @@ describe('releases', () => {
     expect(publishErrorMessage('owner_only')).toMatch(/Only an owner/);
     expect(publishErrorMessage('publish_rate_limited')).toMatch(/Too many/);
     expect(publishErrorMessage('release_not_found')).toMatch(/no longer exists/);
+    expect(publishErrorMessage('release_thinned')).toMatch(/too old to restore/);
     expect(publishErrorMessage(undefined)).toMatch(/did not work/);
     expect(publishErrorMessage('canceling statement due to timeout')).toMatch(/did not work \(canceling statement due to timeout\)/);
     expect(publishErrorMessage('DELETE requires a WHERE clause')).toMatch(/DELETE requires a WHERE clause/);
