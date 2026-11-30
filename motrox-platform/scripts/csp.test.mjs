@@ -17,6 +17,12 @@ describe('admin Content-Security-Policy', () => {
     expect(connectSrc).toContain(https.replace('https://', 'wss://'));
   });
 
+  it('lets the page editor show the photos of the website, and only from the website', () => {
+    const img = csp.split(';').map((s) => s.trim()).find((s) => s.startsWith('img-src')).split(/\s+/).slice(1);
+    expect(img).toEqual(expect.arrayContaining(["'self'", 'data:', 'https://motrox.vercel.app', 'https://www.motroxauto.ae']));
+    expect(img.filter((s) => s === '*' || s === 'https:' || s === 'http:')).toEqual([]);
+  });
+
   it('does not open connections to anywhere else', () => {
     const allowed = connectSrc.filter((s) => s !== "'self'" && !/\.supabase\.co$/.test(s));
     expect(allowed).toEqual([]);

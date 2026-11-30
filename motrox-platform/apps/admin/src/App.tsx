@@ -10,6 +10,9 @@ import { Dashboard } from './pages/Dashboard';
 import { Integrations } from './pages/Integrations';
 import { IntegrationsGuide } from './pages/IntegrationsGuide';
 import { LeadDetail } from './pages/LeadDetail';
+import { Media } from './pages/Media';
+import { PageEditor } from './pages/PageEditor';
+import { Pages } from './pages/Pages';
 import { Leads } from './pages/Leads';
 import { Login } from './pages/Login';
 import { MfaChallenge } from './pages/MfaChallenge';
@@ -45,6 +48,9 @@ export default function App() {
           <Route path="/activity" element={<Activity />} />
           <Route path="/content" element={<Content />} />
           <Route path="/content/site" element={<SiteSettings />} />
+          <Route path="/content/pages" element={<Pages />} />
+          <Route path="/content/pages/*" element={<PageEditor />} />
+          <Route path="/content/media" element={<Media />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/guide" element={<IntegrationsGuide />} />

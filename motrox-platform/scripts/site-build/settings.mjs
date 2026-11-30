@@ -20,6 +20,17 @@ const LICENCE = /^[A-Za-z0-9 ./-]{2,60}$/;
 export const digitsOf = (display) => display.replace(/\D/g, '');
 export const dashedOf = (display) => display.replace(/ /g, '-');
 
+/** Every value the site-wide settings swap, as written in the pages today. */
+export const BASELINE_TOKENS = Object.freeze([
+  { key: 'phone_display', from: BASELINE.phone_display },
+  { key: 'phone_dashed', from: dashedOf(BASELINE.phone_display) },
+  { key: 'phone_digits', from: digitsOf(BASELINE.phone_display) },
+  { key: 'whatsapp_display', from: BASELINE.whatsapp_display },
+  { key: 'whatsapp_digits', from: digitsOf(BASELINE.whatsapp_display) },
+  { key: 'email', from: BASELINE.email },
+  { key: 'address_line', from: BASELINE.address_line },
+]);
+
 function phoneOk(v) {
   if (typeof v !== 'string' || !PHONE.test(v)) return false;
   const n = digitsOf(v).length;

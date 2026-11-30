@@ -72,8 +72,13 @@ export async function runBuild({ root, out, releaseFile, apiBase, token, fetchIm
       throw new Error(`The SEO check stopped the build: ${shown}${errors.length > 5 ? ` (and ${errors.length - 5} more)` : ''}`);
     }
     log(`SEO check passed on ${checked} pages`);
-    if (canReport) await reportBuild(apiBase, token, release.version, 'ready', null, fetchImpl);
-    return { ok: true, version: release?.version ?? null, files: files.length, changed: applied.changed };
+    const orphans = applied.orphans ?? [];
+    const note = orphans.length
+      ? `Built, but ${orphans.length} edit${orphans.length === 1 ? '' : 's'} no longer match a place on the pages and ${orphans.length === 1 ? 'was' : 'were'} not applied.`
+      : null;
+    if (note) log(note + ' ' + orphans.slice(0, 5).join(', '));
+    if (canReport) await reportBuild(apiBase, token, release.version, 'ready', note, fetchImpl);
+    return { ok: true, version: release?.version ?? null, files: files.length, changed: applied.changed, orphans };
   } catch (e) {
     if (canReport) await reportBuild(apiBase, token, release.version, 'failed', e.message, fetchImpl);
     throw e;
