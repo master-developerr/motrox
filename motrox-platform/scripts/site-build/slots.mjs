@@ -50,6 +50,10 @@ function parseSrcset(value, page) {
   return out.length ? out : null;
 }
 
+// What can sit in a page's head. The first other element starts the body, which is how a browser reads a page that leaves
+// out <body> and </head> (the offer page does: without this rule nothing on it was found).
+const HEAD_ONLY = new Set(['html', 'head', 'title', 'meta', 'link', 'style', 'script', 'base', 'noscript', 'template']);
+
 /** Walks a page and lists its slots, each with the position of what it would change. */
 export function scan(html, page) {
   const tokens = tokenize(html);
@@ -66,8 +70,9 @@ export function scan(html, page) {
   let video = null;
 
   tokens.forEach((t, i) => {
+    if (!inBody && (t.type === 'open' || t.type === 'void') && !HEAD_ONLY.has(t.tag)) inBody = true;
     if (t.type === 'open') {
-      stack.push({ tag: t.tag, idx: i, gal: /\sdata-gx-grid(\s|>|=)/.test(t.raw) || /class="filters"/.test(t.raw), blogList: /class="posts stairs/.test(t.raw) });
+      stack.push({ tag: t.tag, idx: i, gal: /\sdata-gx-grid(\s|>|=)/.test(t.raw) || /class="filters"/.test(t.raw), blogList: /class="posts stairs/.test(t.raw), rev: /class="(?:reviews x-swipe|review-row x-swipe|g-score)"/.test(t.raw) });
       if (t.tag === 'body') inBody = true;
       if (t.tag === 'video' && inBody) video = { token: i, sources: [] };
     } else if (t.type === 'close') {
@@ -128,7 +133,7 @@ export function scan(html, page) {
       const region = REGIONS[names.find((tag) => REGIONS[tag])] ?? 'Page';
       slots.push({
         kind: 'text', key: `p:${page}:t:${h}:${n}`, gkey: `g:t:${h}`, token: i, parent: parent.idx, hash: h, occ: n,
-        text, rawText: t.raw, label, region, gallery: stack.some((s) => s.gal), blogList: stack.some((s) => s.blogList),
+        text, rawText: t.raw, label, region, gallery: stack.some((s) => s.gal), blogList: stack.some((s) => s.blogList), reviews: stack.some((s) => s.rev),
       });
     }
   });

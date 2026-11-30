@@ -13,6 +13,7 @@ Staff change the website from the admin: every photo (with its description), eve
 | **Photo library** | Every photo file on the website (97) and everything you upload. Upload photos and videos, see where each photo is used, **replace a photo everywhere** it appears, remove an upload from the library |
 | **Gallery** | Add photos to the gallery page, caption them, change their alt text, reorder them and hide them without deleting. The gallery page is built from this list |
 | **Blog** | Write articles with a photo, summary, related services and search title; keep drafts; publish. Published posts appear on the blog page, in the home page's latest three and in the sitemap. Changing a post's address leaves a redirect from the old one |
+| **Reviews** | Customer reviews for the home page and the offer page: name, car, what they said, stars, date, where it was written, an optional photo, which pages it shows on, and the Google rating and review count for the offer page. A review shows only when it is visible **and** ticked as a real customer review |
 | **Site details** | Phone, WhatsApp number, email, address, opening hours, company name and trade licence: change once, updates every page, the business details Google reads, `llms.txt` and the enquiry form's WhatsApp number |
 
 **Only here, or everywhere:** text and photos that appear on five or more pages (menu items, the footer, the enquiry form, the logo) are listed once under Shared sections and always change everywhere. Content that repeats on a few pages (a photo used in two places) keeps a choice on its card. A change *only here* beats a change everywhere. Text that Site details manages (phone, email, address) is read only in the page editor.
@@ -27,6 +28,16 @@ Content, then Pages, then a page opens the page itself with a panel beside it. M
 - The page shown is a copy made for the admin (its scripts are removed, so nothing animates or tracks anything). The layout, colours and design are exactly the website's; nothing here can move or add a block.
 - The copy loads the website's styles, fonts and photos from the website, so the preview needs the website to be reachable.
 - Blog posts show their page too, but their text and photo are changed under Blog.
+
+## Reviews
+
+Content, then Reviews. Each review has the customer's name, an optional car, their words, stars, an optional date, where it was written (Google, WhatsApp, ...) and an optional photo (a small round picture beside the name). Choose whether it shows on the home page, the offer page or both, and use the arrows to put them in order.
+
+- **A review goes on the website only when it is visible and "This is a real review from a real customer, and I may show it" is ticked.** That box is the rule that keeps made-up praise off the site; never tick it for words someone else wrote or changed. Until a page has at least one such review, it keeps its dashed placeholder cards exactly as they are.
+- The **Google rating** and **number of reviews** (offer page only) fill the big number and "Google rating from N reviews" at the top of the offer page's reviews. Type the real figures from your Google Business profile. They show only when both are filled in.
+- Reviews are written as ordinary page content. **No star-rating markup for Google is ever added** (search engines penalise self-published ratings), so these reviews never show as stars in search results.
+- Up to 24 reviews. Everything is a draft until an owner publishes; Restore brings the reviews back to how they were in that release.
+- Photos are uploaded like any other photo (resized in the browser, checked by the Worker) and copied into the site at build.
 
 ## Who can do what
 
@@ -66,6 +77,10 @@ Vercel                                -> publishes the new site; if the build fa
 - Files live in a **private** R2 bucket (`motrox-media`); the Worker serves them. When a release is built the files it uses are copied into the website (`assets/cms/<id>/`), so the live site never depends on the bucket while serving. A damaged or swapped file fails its fingerprint check and stops the build.
 - Give every photo a **description** (alt text) when you upload it or use it: it is read aloud to people who cannot see the photo and helps Google.
 - Removing an upload from the library never deletes it: releases that already used it can still be restored.
+
+## The offer page
+
+The offer page's source has no `<body>` tag (the browser adds one), which an earlier version of the editor did not account for: **nothing on the offer page was listed until this was fixed (Nov 30)**. Its text is now editable like any other page. Its **photos are embedded in the page itself** (as data, not as files), so they cannot be swapped from the admin; changing one means changing the page file.
 
 ## The SEO check (runs on every build)
 

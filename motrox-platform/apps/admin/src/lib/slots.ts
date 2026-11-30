@@ -12,7 +12,7 @@ export interface TextSlot {
   pages: number;
   places: number;
   /** changed somewhere else: phone numbers, email and address under Site details; the photo grid under Gallery */
-  managed?: 'settings' | 'gallery' | 'blog';
+  managed?: 'settings' | 'gallery' | 'blog' | 'reviews';
 }
 export interface SrcsetEntry { src: string; w: number }
 export interface ImageSlot {

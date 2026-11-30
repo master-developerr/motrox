@@ -59,7 +59,7 @@ export function buildManifest(root) {
     for (const s of slots) {
       if (s.kind === 'text') {
         const u = textUse.get(s.hash);
-        const managed = s.gallery ? 'gallery' : s.blogList || blogOwned(page, s.region) ? 'blog' : managedBySettings(s.rawText) ? 'settings' : null;
+        const managed = s.gallery ? 'gallery' : s.reviews ? 'reviews' : s.blogList || blogOwned(page, s.region) ? 'blog' : managedBySettings(s.rawText) ? 'settings' : null;
         texts.push({
           key: s.key, gkey: s.gkey, text: s.text, label: s.label, region: s.region,
           pages: u.pages.size, places: u.total, ...(managed ? { managed } : {}),
