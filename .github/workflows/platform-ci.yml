@@ -178,3 +178,13 @@ jobs:
           else
             echo "::notice::Migration 019 is not applied to the database yet, so the budget guard tests were skipped."
           fi
+      - name: Export tests (skipped until migration 020 is applied)
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regprocedure('public.export_audience(date,date,integer)') is not null")" = "t" ]; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/export.sql
+          else
+            echo "::notice::Migration 020 is not applied to the database yet, so the export tests were skipped."
+          fi
