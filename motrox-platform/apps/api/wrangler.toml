@@ -27,7 +27,7 @@ namespace_id = "1002"
   period = 60
 
 # 03:17 UTC daily (07:17 Dubai): keep-alive, one database read, then a ping to Healthchecks.io.
-# Every 2 minutes: send queued CRM webhooks (Phase 15).
+# Every 2 minutes: send queued CRM webhooks (Phase 15), replay the lead inbox (Phase 14) and start pending website builds (Phase 13).
 [triggers]
 crons = ["17 3 * * *", "*/2 * * * *"]
 
@@ -47,4 +47,8 @@ binding = "CF_VERSION_METADATA"
 binding = "MEDIA"
 bucket_name = "motrox-media"
 
-# R2 for the lead inbox (Phase 14) is added later.
+# The lead inbox (Phase 14): a PRIVATE bucket where an enquiry is kept when the database cannot take it. The 2-minute job
+# above tries it again and removes it once the database has it. Create the bucket BEFORE deploying: see docs/operations.md.
+[[r2_buckets]]
+binding = "INBOX"
+bucket_name = "motrox-inbox"

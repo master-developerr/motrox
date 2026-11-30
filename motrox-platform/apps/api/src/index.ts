@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { CaptureRow, LeadRow } from '@motrox/shared';
 import { createApp, type Deps } from './app';
 import { runDeploy } from './deploy';
+import { runReplay, saveToInbox, INBOX_PREFIX, type InboxStore } from './inbox';
 import { runKeepAlive } from './keepalive';
 import { runMaintenance } from './maintenance';
 import { deliverBatch, type ClaimedDelivery } from './webhooks';
@@ -16,10 +17,30 @@ export interface Env {
   ADMIN_ORIGINS?: string; // comma-separated exact origins of the admin, allowed to upload to the media library
   CF_VERSION_METADATA?: { id: string }; // the running Worker version, recorded for the System screen (Phase 17)
   MEDIA?: R2Bucket; // private R2 bucket for uploaded photos and videos (Phase 13)
+  INBOX?: R2Bucket; // private R2 bucket for enquiries saved while the database is down (Phase 14)
   CONTENT_BUILD_TOKEN?: string; // Worker secret: lets the website build report back; the same value is set on the website's Vercel project
   ALLOWED_ORIGINS: string; // comma-separated exact origins
   LEAD_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   CAPTURE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+}
+
+function inboxStore(bucket: R2Bucket): InboxStore {
+  return {
+    async put(key, body) {
+      await bucket.put(key, body, { httpMetadata: { contentType: 'application/json' } });
+    },
+    async list(limit) {
+      const res = await bucket.list({ prefix: INBOX_PREFIX, limit });
+      return res.objects.map((o) => ({ key: o.key, uploaded: o.uploaded.getTime() }));
+    },
+    async get(key) {
+      const obj = await bucket.get(key);
+      return obj ? await obj.text() : null;
+    },
+    async delete(key) {
+      await bucket.delete(key);
+    },
+  };
 }
 
 function buildDeps(env: Env): Deps {
@@ -90,6 +111,10 @@ function buildDeps(env: Env): Deps {
     },
 
     buildToken: env.CONTENT_BUILD_TOKEN,
+
+    inbox: env.INBOX
+      ? { save: (row: LeadRow) => saveToInbox(inboxStore(env.INBOX!), row, Date.now()) }
+      : undefined,
 
     media: env.MEDIA && env.SUPABASE_PUBLISHABLE_KEY
       ? {
@@ -162,6 +187,19 @@ export default {
           log: (e) => console.log(JSON.stringify(e)),
         }),
       );
+      // Phase 14: try the enquiries saved while the database was down again (a no-op when the inbox is empty)
+      if (env.INBOX) {
+        ctx.waitUntil(
+          runReplay({
+            store: inboxStore(env.INBOX),
+            createLead: deps.createLead,
+            alertUrl: env.HEALTHCHECK_KEEPALIVE_URL,
+            fetch: (url, init) => fetch(url, init),
+            now: () => Date.now(),
+            log: (e) => console.log(JSON.stringify(e)),
+          }),
+        );
+      }
       // Phase 13: start the website build for a release an owner has just published
       ctx.waitUntil(
         runDeploy({
