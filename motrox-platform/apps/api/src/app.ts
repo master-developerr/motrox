@@ -9,9 +9,11 @@ import {
   type CaptureRow,
   type LeadRow,
 } from '@motrox/shared';
+import { registerContentRoutes, type ContentDeps } from './content';
+import { Timeout, withTimeout } from './util';
 
 /** Everything the app needs from the outside world, so tests can replace it. */
-export interface Deps {
+export interface Deps extends ContentDeps {
   allowedOrigins: string[];
   /** Calls the database function create_lead(). Throws on database failure. */
   createLead(row: LeadRow): Promise<{ reference: string; inserted: boolean }>;
@@ -40,18 +42,6 @@ export interface LogEvent {
 
 const MAX_BODY_BYTES = 16 * 1024;
 const NO_STORE = { 'Cache-Control': 'no-store' };
-
-class Timeout extends Error {}
-
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new Timeout('timeout')), ms);
-    p.then(
-      (v) => { clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); },
-    );
-  });
-}
 
 export function createApp(deps: Deps) {
   const app = new Hono<{ Variables: { requestId: string; outcome: string; start: number } }>();
@@ -230,6 +220,8 @@ export function createApp(deps: Deps) {
       return fail(c, 503, e instanceof Timeout ? 'db_timeout' : 'db_error', { message: 'temporarily_unavailable' });
     }
   });
+
+  registerContentRoutes(app, deps);
 
   app.notFound((c) => c.json({ ok: false, code: 'not_found' }, 404, NO_STORE));
   app.onError((_err, c) => {

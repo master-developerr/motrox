@@ -17,6 +17,8 @@ function setup(over: Partial<Deps> = {}) {
   const recordCapture = vi.fn(async (_row: CaptureRow) => ({ inserted: true, limited: false }));
   const deps: Deps = {
     allowedOrigins: [ORIGIN],
+    getLatestRelease: async () => null,
+    reportBuild: async () => {},
     createLead,
     verifyTurnstile: async () => 'pass',
     rateLimit: async () => true,

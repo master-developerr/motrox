@@ -7,6 +7,7 @@ Added as each phase lands:
 - `api.md`: endpoints, error codes, field rules (written Nov 29, 2026)
 - `runbook.md` (Phase 12): deploy, rollback, rotate keys, restore
 - `tracking.md` (Phase 10): tags, events, conversions
+- `content.md` (Phase 13): content management, publishing, the website build, how to switch it on and roll back
 
 ## Working rules
 

@@ -31,5 +31,7 @@ crons = ["17 3 * * *", "*/2 * * * *"]
 
 # Secrets (set with `wrangler secret put`, never in this file):
 #   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY, HEALTHCHECK_KEEPALIVE_URL
+#   VERCEL_DEPLOY_HOOK_URL  starts the website build when an owner publishes (Phase 13; docs/content.md)
+#   CONTENT_BUILD_TOKEN     lets the website build report back (the same value is set on the website's Vercel project)
 
 # R2 bindings (lead inbox, backups) are added in Phase 14, once R2 is enabled.

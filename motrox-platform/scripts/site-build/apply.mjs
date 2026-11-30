@@ -1,0 +1,148 @@
+// Applies a published release to a copy of the website.
+//
+// The HTML files in the repository always hold today's values (BASELINE). The build swaps a value only when the
+// release differs from the baseline, so a release with no edits produces files identical to the repository's.
+// All swaps happen in ONE pass over the text, so a new value can never be swapped again by a later rule.
+import fs from 'node:fs';
+import path from 'node:path';
+import { BASELINE, validateSettings, digitsOf, dashedOf } from './settings.mjs';
+import { formatHours, schemaHours, pyJson } from './hours.mjs';
+
+/** Files whose text may carry site details. Everything else is copied untouched. */
+export const isTextTarget = (rel) => rel.endsWith('.html') || rel === 'llms.txt' || rel === 'assets/js/site.js';
+
+/**
+ * The fewest places each value must be found. Fewer means a page was edited and no longer matches the starting
+ * content, so the build stops instead of half-updating a number. (Found more is fine: new pages are covered too.)
+ */
+export const EXPECTED_MIN = Object.freeze({
+  phone_display: 213,
+  phone_dashed: 1,
+  phone_digits: 337,
+  whatsapp_display: 109,
+  whatsapp_digits: 434,
+  email: 117,
+  address_line: 150,
+  hours_slot: 2,
+  schema_telephone: 38,
+  llms_phone_line: 1,
+  company_slot: 2,
+});
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+const HOURS_SLOT = /<(b|span) class="slot">opening hours, every day<\/\1>/g;
+const COMPANY_SLOT = /<span class="slot">registered company name and trade licence number<\/span>/g;
+const SCHEMA_PHONE = /("telephone": "[^"]*")/g;
+const LLMS_PHONE_LINE = /(or phone \([^)]*\))\./;
+
+/** Works out what has to change for these settings. Throws if the settings are invalid. */
+export function buildPlan(rawSettings) {
+  const s = validateSettings(rawSettings);
+  const tokens = [];
+  const add = (key, from, to) => tokens.push({ key, from, to });
+  if (s.phone_display !== BASELINE.phone_display) {
+    add('phone_display', BASELINE.phone_display, s.phone_display);
+    add('phone_dashed', dashedOf(BASELINE.phone_display), dashedOf(s.phone_display));
+    add('phone_digits', digitsOf(BASELINE.phone_display), digitsOf(s.phone_display));
+  }
+  if (s.whatsapp_display !== BASELINE.whatsapp_display) {
+    add('whatsapp_display', BASELINE.whatsapp_display, s.whatsapp_display);
+    add('whatsapp_digits', digitsOf(BASELINE.whatsapp_display), digitsOf(s.whatsapp_display));
+  }
+  if (s.email !== BASELINE.email) add('email', BASELINE.email, s.email);
+  if (s.address_line !== BASELINE.address_line) add('address_line', BASELINE.address_line, s.address_line);
+
+  const hoursText = s.hours ? formatHours(s.hours) : null;
+  const hoursSchema = s.hours ? pyJson(schemaHours(s.hours)) : null;
+  let companyText = null;
+  if (s.company_legal_name) {
+    companyText = escapeHtml(s.company_legal_name) + (s.trade_licence ? `, trade licence ${escapeHtml(s.trade_licence)}` : '');
+  } else if (s.trade_licence) {
+    companyText = `trade licence ${escapeHtml(s.trade_licence)}`;
+  }
+  const regex = tokens.length
+    ? new RegExp([...tokens].sort((a, b) => b.from.length - a.from.length).map((t) => escapeRe(t.from)).join('|'), 'g')
+    : null;
+  const byFrom = new Map(tokens.map((t) => [t.from, t]));
+  return { settings: s, tokens, regex, byFrom, hoursText, hoursSchema, companyText };
+}
+
+export const planIsEmpty = (plan) => !plan.tokens.length && !plan.hoursText && !plan.companyText;
+
+function expectedKeys(plan) {
+  const keys = plan.tokens.map((t) => t.key);
+  if (plan.hoursText) keys.push('hours_slot', 'schema_telephone', 'llms_phone_line');
+  if (plan.companyText) keys.push('company_slot');
+  return keys;
+}
+
+/** Rewrites one file's text. `counts` is filled with how many places were changed, per rule. */
+export function transformText(rel, text, plan, counts) {
+  const bump = (k) => { counts[k] = (counts[k] ?? 0) + 1; };
+  let out = text;
+  if (plan.regex) {
+    out = out.replace(plan.regex, (m) => {
+      const t = plan.byFrom.get(m);
+      bump(t.key);
+      return t.to;
+    });
+  }
+  if (plan.hoursText && rel.endsWith('.html')) {
+    out = out.replace(HOURS_SLOT, (_m, tag) => { bump('hours_slot'); return `<${tag}>${escapeHtml(plan.hoursText)}</${tag}>`; });
+    out = out.replace(SCHEMA_PHONE, (m) => { bump('schema_telephone'); return `${m}, "openingHoursSpecification": ${plan.hoursSchema}`; });
+  }
+  if (plan.hoursText && rel === 'llms.txt') {
+    out = out.replace(LLMS_PHONE_LINE, (_m, head) => { bump('llms_phone_line'); return `${head}. Open ${plan.hoursText}.`; });
+  }
+  if (plan.companyText && rel.endsWith('.html')) {
+    out = out.replace(COMPANY_SLOT, () => { bump('company_slot'); return plan.companyText; });
+  }
+  return out;
+}
+
+export function listFiles(dir) {
+  const out = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else out.push(path.relative(dir, p).split(path.sep).join('/'));
+    }
+  })(dir);
+  return out.sort();
+}
+
+/**
+ * Applies a release (as returned by the API) to the site copy in `dir`.
+ * Returns { changed, counts }. Throws, leaving the copy unfinished, if anything does not line up.
+ */
+export function applyRelease(dir, release) {
+  if (!release || typeof release !== 'object' || release.snapshot?.schema !== 1) {
+    throw new Error('The release is not in a format this build understands (expected snapshot schema 1).');
+  }
+  const plan = buildPlan(release.snapshot.settings);
+  const counts = {};
+  if (planIsEmpty(plan)) return { changed: false, counts };
+
+  for (const rel of listFiles(dir)) {
+    if (!isTextTarget(rel)) continue;
+    const file = path.join(dir, rel);
+    const before = fs.readFileSync(file, 'utf8');
+    const after = transformText(rel, before, plan, counts);
+    if (after !== before) fs.writeFileSync(file, after);
+  }
+
+  const problems = [];
+  for (const key of expectedKeys(plan)) {
+    const found = counts[key] ?? 0;
+    if (found < EXPECTED_MIN[key]) {
+      problems.push(`${key}: found in ${found} places, expected at least ${EXPECTED_MIN[key]}`);
+    }
+  }
+  if (problems.length) {
+    throw new Error('The pages no longer match the starting content, so nothing was published (' + problems.join('; ') + ').');
+  }
+  return { changed: true, counts };
+}

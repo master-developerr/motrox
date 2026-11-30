@@ -27,6 +27,13 @@ const COLUMN_LABEL: Record<string, string> = {
   is_active: 'access on or off',
   role: 'role',
   full_name: 'name',
+  phone_display: 'phone number',
+  whatsapp_display: 'WhatsApp number',
+  email: 'email',
+  address_line: 'address',
+  hours: 'opening hours',
+  company_legal_name: 'company name',
+  trade_licence: 'trade licence',
 };
 
 const cols = (r: AuditRow) =>
@@ -44,6 +51,8 @@ function describe(r: AuditRow): { text: string; to?: string } {
   if (r.table_name === 'access_requests') {
     return r.action === 'INSERT' ? { text: 'sent an access request' } : { text: 'handled an access request', to: '/requests' };
   }
+  if (r.table_name === 'site_settings') return { text: `changed the site details (${cols(r) || 'details'})`, to: '/content/site' };
+  if (r.table_name === 'content_releases') return { text: 'published or restored a release of the website content', to: '/content' };
   return { text: `${r.action.toLowerCase()} on ${r.table_name}` };
 }
 
