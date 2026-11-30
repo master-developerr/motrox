@@ -55,6 +55,9 @@ export function buildCaptureSearchOr(raw: string): string | null {
   return parts.join(',');
 }
 
+/** The enquiry came from the offer page's booking quiz (its page is stored as "offer/index.html"). */
+export const isOfferPage = (page: string | null | undefined): boolean => /^\/?offer(\/|$)/.test(page ?? '');
+
 export function buildSourceOr(raw: string): string | null {
   const term = cleanTerm(raw);
   if (!term) return null;

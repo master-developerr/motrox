@@ -8,7 +8,7 @@ import { Card, CardContent } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Badge, Select } from '../components/ui/select';
-import { PAGE_SIZE, buildCaptureSearchOr, fmtDubai, timeAgo } from '../lib/format';
+import { PAGE_SIZE, buildCaptureSearchOr, fmtDubai, isOfferPage, timeAgo } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { useLiveRefresh } from '../lib/useLiveRefresh';
 
@@ -24,6 +24,7 @@ interface CaptureRow {
   country: string | null;
   utm_source: string | null;
   utm_campaign: string | null;
+  source_page: string | null;
   status: 'unfinished' | 'submitted';
   lead_id: number | null;
   update_count: number;
@@ -32,7 +33,7 @@ interface CaptureRow {
 }
 
 const COLUMNS =
-  'id, client_reference, name, phone, email, vehicle, service_requested, ip_address, country, utm_source, utm_campaign, status, lead_id, update_count, first_seen_at, last_seen_at';
+  'id, client_reference, name, phone, email, vehicle, service_requested, ip_address, country, utm_source, utm_campaign, source_page, status, lead_id, update_count, first_seen_at, last_seen_at';
 
 function UnfinishedContent() {
   const [params, setParams] = useSearchParams();
@@ -191,7 +192,7 @@ function UnfinishedContent() {
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 font-medium">{r.phone ?? '–'}</td>
                       <td className="px-3 py-3">{r.email ?? '–'}</td>
-                      <td className="px-3 py-3">{r.name ?? '–'}</td>
+                      <td className="px-3 py-3">{r.name ?? '–'}{isOfferPage(r.source_page) ? <Badge className="ml-2 bg-carbon text-white normal-case">Offer page</Badge> : null}</td>
                       <td className="px-3 py-3">
                         <div>{r.service_requested ?? '–'}</div>
                         <div className="text-gunmetal">{r.vehicle ?? ''}</div>
