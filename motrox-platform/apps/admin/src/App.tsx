@@ -5,6 +5,8 @@ import routerProvider from '@refinedev/react-router';
 import { supabase } from './lib/supabase';
 import { accessControlProvider, authProvider } from './providers/auth';
 import { Activity } from './pages/Activity';
+import { Blog } from './pages/Blog';
+import { BlogEditor } from './pages/BlogEditor';
 import { Content } from './pages/Content';
 import { Dashboard } from './pages/Dashboard';
 import { Gallery } from './pages/Gallery';
@@ -53,6 +55,8 @@ export default function App() {
           <Route path="/content/pages/*" element={<PageEditor />} />
           <Route path="/content/media" element={<Media />} />
           <Route path="/content/gallery" element={<Gallery />} />
+          <Route path="/content/blog" element={<Blog />} />
+          <Route path="/content/blog/:id" element={<BlogEditor />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/guide" element={<IntegrationsGuide />} />

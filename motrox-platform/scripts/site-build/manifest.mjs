@@ -11,6 +11,9 @@ const IMAGE_EXT = new Set(['.webp', '.jpg', '.jpeg', '.png', '.gif', '.svg']);
 
 export const manifestFileName = (page) => page.replace(/\//g, '__') + '.json';
 
+/** The blog's pages are generated from the Blog screen: their own text and photos are changed there (the menu and footer stay shared). */
+const blogOwned = (page, region) => page.startsWith('blog/') && (region === 'Page' || region === 'Side panel');
+
 const managedBySettings = (text) => Object.keys(settingTokenCounts(text)).length > 0;
 
 export function buildManifest(root) {
@@ -48,12 +51,12 @@ export function buildManifest(root) {
         const u = textUse.get(s.hash);
         texts.push({
           key: s.key, gkey: s.gkey, text: s.text, label: s.label, region: s.region,
-          pages: u.pages.size, places: u.total, ...(s.gallery ? { managed: 'gallery' } : managedBySettings(s.rawText) ? { managed: 'settings' } : {}),
+          pages: u.pages.size, places: u.total, ...(s.gallery ? { managed: 'gallery' } : s.blogList || blogOwned(page, s.region) ? { managed: 'blog' } : managedBySettings(s.rawText) ? { managed: 'settings' } : {}),
         });
       } else if (s.kind === 'image') {
         images.push({
           key: s.key, gkey: s.gkey, src: s.srcRoot, srcset: s.srcset, hasSizes: s.hasSizes, alt: s.alt,
-          width: s.width, height: s.height, region: s.region, places: fileUse.get(s.srcRoot), ...(s.gallery ? { managed: 'gallery' } : {}),
+          width: s.width, height: s.height, region: s.region, places: fileUse.get(s.srcRoot), ...(s.gallery ? { managed: 'gallery' } : s.blogList || blogOwned(page, s.region) ? { managed: 'blog' } : {}),
         });
         if (!uses.has(s.srcRoot)) uses.set(s.srcRoot, []);
         uses.get(s.srcRoot).push({ page, key: s.key });
@@ -70,7 +73,7 @@ export function buildManifest(root) {
         meta[s.name] = { key: s.key, text: s.text };
       }
     }
-    out.pages[page] = { page, title: meta.title?.text ?? page, meta, texts, images, videos };
+    out.pages[page] = { page, title: meta.title?.text ?? page, meta, texts, images, videos, ...(page.startsWith('blog/') ? { managedBy: 'blog' } : {}) };
     out.index.push({
       page, title: meta.title?.text ?? page, texts: texts.filter((t) => !t.managed).length, images: images.length, videos: videos.length,
       group: page.includes('/') ? page.split('/')[0] : 'pages',

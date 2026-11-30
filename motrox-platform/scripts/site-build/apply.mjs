@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BASELINE, validateSettings, digitsOf, dashedOf } from './settings.mjs';
 import { formatHours, schemaHours, pyJson } from './hours.mjs';
+import { buildBlog, parseBlog, renderSitemap } from './blog.mjs';
 import { applyGallery, parseGallery } from './gallery.mjs';
 import { parseMedia, parseOverrides } from './overrides.mjs';
 import { applyOverrides } from './slots.mjs';
@@ -129,10 +130,11 @@ export function applyRelease(dir, release) {
   const overrides = parseOverrides(release.snapshot.overrides);
   const media = parseMedia(release.snapshot.media);
   const gallery = parseGallery(release.snapshot.gallery);
+  const blog = parseBlog(release.snapshot.blog);
   const counts = {};
   const orphans = [];
   const usedMedia = new Set();
-  if (planIsEmpty(plan) && overrides.size === 0 && !gallery) return { changed: false, counts, orphans, usedMedia };
+  if (planIsEmpty(plan) && overrides.size === 0 && !gallery && !blog) return { changed: false, counts, orphans, usedMedia };
 
   // 0. the gallery page's photo grid and filter buttons, generated from the gallery data
   if (gallery) {
@@ -141,6 +143,25 @@ export function applyRelease(dir, release) {
     const res = applyGallery(before, gallery, media);
     for (const id of res.usedMedia) usedMedia.add(id);
     if (res.html !== before) fs.writeFileSync(file, res.html);
+  }
+
+  // 0b. the blog: every post page, the blog index and the blog's sitemap entries, generated from the posts
+  if (blog) {
+    const readSite = (rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
+    const built = buildBlog(readSite, blog, media);
+    // a post that is not published must not be served, even though its page is in the repository
+    for (const rel of listFiles(dir).filter((f) => /^blog\/[^/]+\.html$/.test(f) && f !== 'blog/index.html')) {
+      if (!built.files.has(rel)) fs.rmSync(path.join(dir, rel));
+    }
+    for (const [rel, text] of built.files) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      const file = path.join(dir, rel);
+      if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);
+    }
+    const sitemap = readSite('sitemap.xml');
+    const nextMap = renderSitemap(sitemap, built.posts);
+    if (nextMap !== sitemap) fs.writeFileSync(path.join(dir, 'sitemap.xml'), nextMap);
+    for (const id of built.usedMedia) usedMedia.add(id);
   }
 
   // 1. staff edits to text, photos and titles (found by what the page says today)
