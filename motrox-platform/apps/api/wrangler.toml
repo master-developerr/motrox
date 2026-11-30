@@ -31,6 +31,10 @@ namespace_id = "1002"
 [triggers]
 crons = ["17 3 * * *", "*/2 * * * *"]
 
+# The running version's id, recorded by the daily job so the System screen can show what is deployed (Phase 17).
+[version_metadata]
+binding = "CF_VERSION_METADATA"
+
 # Secrets (set with `wrangler secret put`, never in this file):
 #   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY, HEALTHCHECK_KEEPALIVE_URL
 #   VERCEL_DEPLOY_HOOK_URL  starts the website build when an owner publishes (Phase 13; docs/content.md)

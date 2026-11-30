@@ -11,7 +11,7 @@ import { useStaffNames } from '../lib/staffNames';
 interface AuditRow {
   id: number;
   actor: string | null;
-  action: 'INSERT' | 'UPDATE' | 'DELETE';
+  action: 'INSERT' | 'UPDATE' | 'DELETE' | 'EXPORT';
   table_name: string;
   row_id: string | null;
   changed_columns: string[] | null;
@@ -19,6 +19,16 @@ interface AuditRow {
 }
 
 const PAGE = 50;
+// the areas the Activity log can be narrowed to, and which tables belong to each
+const AREAS: Record<string, string[]> = {
+  enquiries: ['leads'],
+  team: ['staff', 'access_requests', 'staff_invites'],
+  content: ['site_settings', 'content_releases', 'content_overrides', 'media', 'gallery_items', 'gallery_categories', 'blog_posts'],
+  system: ['retention_settings', 'webhook_endpoints'],
+};
+const AREA_LABEL: Record<string, string> = { enquiries: 'Enquiries', team: 'Team and access', content: 'Website content', system: 'System and integrations' };
+const ACTION_LABEL: Record<string, string> = { INSERT: 'Added', UPDATE: 'Changed', DELETE: 'Removed', EXPORT: 'Exported' };
+
 const COLUMN_LABEL: Record<string, string> = {
   status: 'status',
   internal_note: 'private note',
@@ -34,12 +44,20 @@ const COLUMN_LABEL: Record<string, string> = {
   hours: 'opening hours',
   company_legal_name: 'company name',
   trade_licence: 'trade licence',
+  enabled: 'deletion on or off',
+  unfinished_days: 'days to keep unfinished entries',
+  enquiries_months: 'months to keep enquiries',
+  crm_days: 'days to keep CRM events',
 };
 
 const cols = (r: AuditRow) =>
   (r.changed_columns ?? []).filter((c) => c !== 'status_changed_at' && c !== 'status_changed_by').map((c) => COLUMN_LABEL[c] ?? c.replace(/_/g, ' ')).join(', ');
 
 function describe(r: AuditRow): { text: string; to?: string } {
+  if (r.action === 'EXPORT') {
+    const [from, to] = r.changed_columns ?? [];
+    return { text: `exported ${r.row_id ?? '?'} enquiries as a CSV file (${from ?? '?'} to ${to ?? '?'})`, to: '/export' };
+  }
   if (r.table_name === 'leads') {
     return { text: `changed the ${cols(r) || 'details'} of enquiry #${r.row_id}`, to: r.row_id ? `/leads/${r.row_id}` : undefined };
   }
@@ -53,6 +71,12 @@ function describe(r: AuditRow): { text: string; to?: string } {
   }
   if (r.table_name === 'site_settings') return { text: `changed the site details (${cols(r) || 'details'})`, to: '/content/site' };
   if (r.table_name === 'content_releases') return { text: 'published or restored a release of the website content', to: '/content' };
+  if (r.table_name === 'retention_settings') return { text: `changed the rules for removing old data (${cols(r) || 'details'})`, to: '/system' };
+  if (r.table_name === 'content_overrides') return { text: r.action === 'DELETE' ? 'reset a text or photo on the website to the original' : 'changed a text or photo on the website', to: '/content/pages' };
+  if (r.table_name === 'media') return { text: 'added or removed an uploaded photo or video', to: '/content/media' };
+  if (r.table_name === 'gallery_items' || r.table_name === 'gallery_categories') return { text: 'changed the gallery', to: '/content/gallery' };
+  if (r.table_name === 'blog_posts') return { text: 'changed a blog post', to: '/content/blog' };
+  if (r.table_name === 'webhook_endpoints') return { text: 'changed a CRM connection', to: '/integrations' };
   return { text: `${r.action.toLowerCase()} on ${r.table_name}` };
 }
 
@@ -61,14 +85,20 @@ function ActivityContent() {
   const [rows, setRows] = useState<AuditRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [person, setPerson] = useState('');
+  const [area, setArea] = useState('');
+  const [action, setAction] = useState('');
+  const changeFilter = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLSelectElement>) => { set(e.target.value); setPage(1); };
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     setRows(null);
-    supabase
-      .from('audit_logs')
-      .select('id, actor, action, table_name, row_id, changed_columns, created_at', { count: 'exact' })
+    let q = supabase.from('audit_logs').select('id, actor, action, table_name, row_id, changed_columns, created_at', { count: 'exact' });
+    if (person) q = q.eq('actor', person);
+    if (area) q = q.in('table_name', AREAS[area] ?? []);
+    if (action) q = q.eq('action', action);
+    q
       .order('created_at', { ascending: false })
       .range((page - 1) * PAGE, page * PAGE - 1)
       .then(({ data, count, error: loadError }) => {
@@ -80,7 +110,7 @@ function ActivityContent() {
     return () => {
       live = false;
     };
-  }, [page]);
+  }, [page, person, area, action]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE));
 
@@ -91,6 +121,26 @@ function ActivityContent() {
         <p className="mt-1 text-gunmetal">Who changed what, and when. It records what was changed, never the customer&rsquo;s details. Times are Dubai time.</p>
       </div>
       <FormError message={error} />
+      <div className="flex flex-wrap gap-3 text-sm">
+        <label className="flex items-center gap-2">Person
+          <select aria-label="Person" className="rounded-lg border border-concrete bg-white px-3 py-2" value={person} onChange={changeFilter(setPerson)}>
+            <option value="">Everyone</option>
+            {Object.entries(names).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2">Area
+          <select aria-label="Area" className="rounded-lg border border-concrete bg-white px-3 py-2" value={area} onChange={changeFilter(setArea)}>
+            <option value="">Everything</option>
+            {Object.keys(AREAS).map((a) => <option key={a} value={a}>{AREA_LABEL[a]}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2">What happened
+          <select aria-label="What happened" className="rounded-lg border border-concrete bg-white px-3 py-2" value={action} onChange={changeFilter(setAction)}>
+            <option value="">Anything</option>
+            {Object.keys(ACTION_LABEL).map((a) => <option key={a} value={a}>{ACTION_LABEL[a]}</option>)}
+          </select>
+        </label>
+      </div>
       <Card>
         <ul className="divide-y divide-concrete">
           {rows === null && !error ? (

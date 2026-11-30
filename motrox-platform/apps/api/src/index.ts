@@ -3,6 +3,7 @@ import type { CaptureRow, LeadRow } from '@motrox/shared';
 import { createApp, type Deps } from './app';
 import { runDeploy } from './deploy';
 import { runKeepAlive } from './keepalive';
+import { runMaintenance } from './maintenance';
 import { deliverBatch, type ClaimedDelivery } from './webhooks';
 
 export interface Env {
@@ -13,6 +14,7 @@ export interface Env {
   VERCEL_DEPLOY_HOOK_URL?: string; // Worker secret: starts a website build when an owner publishes (Phase 13)
   SUPABASE_PUBLISHABLE_KEY?: string; // public key: used only to ask the database, as the signed-in person, whether they may upload
   ADMIN_ORIGINS?: string; // comma-separated exact origins of the admin, allowed to upload to the media library
+  CF_VERSION_METADATA?: { id: string }; // the running Worker version, recorded for the System screen (Phase 17)
   MEDIA?: R2Bucket; // private R2 bucket for uploaded photos and videos (Phase 13)
   CONTENT_BUILD_TOKEN?: string; // Worker secret: lets the website build report back; the same value is set on the website's Vercel project
   ALLOWED_ORIGINS: string; // comma-separated exact origins
@@ -180,12 +182,33 @@ export default {
       return;
     }
     ctx.waitUntil(
-      runKeepAlive({
-        checkDb: deps.checkDb,
-        pingUrl: env.HEALTHCHECK_KEEPALIVE_URL,
-        fetch: (url, init) => fetch(url, init),
-        log: (event) => console.log(JSON.stringify(event)),
-      }),
+      (async () => {
+        const result = await runKeepAlive({
+          checkDb: deps.checkDb,
+          pingUrl: env.HEALTHCHECK_KEEPALIVE_URL,
+          fetch: (url, init) => fetch(url, init),
+          log: (event) => console.log(JSON.stringify(event)),
+        });
+        // Phase 17: record the keep-alive for the System screen, then the retention job (counts only unless an owner switched deletion on)
+        const db = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+        await runMaintenance(
+          {
+            async heartbeat(name, detail) {
+              const { error } = await db.rpc('record_heartbeat', { p_name: name, p_detail: detail });
+              if (error) throw new Error(error.code ?? 'db_error');
+            },
+            async retention() {
+              const { data, error } = await db.rpc('retention_run');
+              if (error) throw new Error(error.code ?? 'db_error');
+              const r = (Array.isArray(data) ? data[0] : data) as { out_removed?: boolean; out_unfinished?: number; out_enquiries?: number; out_crm_events?: number } | null;
+              return { removed: !!r?.out_removed, unfinished: r?.out_unfinished ?? 0, enquiries: r?.out_enquiries ?? 0, crm_events: r?.out_crm_events ?? 0 };
+            },
+            version: env.CF_VERSION_METADATA?.id,
+            log: (event) => console.log(JSON.stringify(event)),
+          },
+          result,
+        );
+      })(),
     );
   },
 };
