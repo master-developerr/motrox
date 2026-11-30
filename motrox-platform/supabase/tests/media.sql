@@ -123,12 +123,11 @@ select public.t_check('owner removes the edits; the files can now be archived',
 select public.t_check('an archived file is hidden from the library list but the row stays',
   (select archived_at is not null from public.media where id = '11111111-1111-1111-1111-111111111111')
   and (select count(*) = 2 from public.media));
-select public.t_check('restoring the release brings the edits back even though a file was archived',
-  (select out_version = 3 from public.restore_release(2))
-  and (select count(*) = 2 from public.content_overrides));
-select public.t_check('a release made now holds only the library entries its edits use (both are used again)',
-  (select out_version = 4 from public.publish_release('after restore'))
-  and (select (select count(*) from jsonb_object_keys(snapshot -> 'media')) = 2 from public.content_releases where version = 4));
+select public.t_check('restoring the release works even though a file was archived', (select out_version = 3 from public.restore_release(2)));
+select public.t_check('...and brings the edits back', (select count(*) = 2 from public.content_overrides));
+select public.t_check('a release can be made after the restore', (select out_version = 4 from public.publish_release('after restore')));
+select public.t_check('...and holds only the library entries its edits use (both are used again)',
+  (select (select count(*) from jsonb_object_keys(snapshot -> 'media')) = 2 from public.content_releases where version = 4));
 reset role;
 
 select public.t_check('earlier releases have an empty media list, so nothing looks changed by the upgrade',

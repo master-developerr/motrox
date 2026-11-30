@@ -17,7 +17,7 @@ const onlyKeys = (o, allowed) => Object.keys(o).every((k) => allowed.includes(k)
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export function kindOfKey(key) {
-  if (!KEY.test(key)) return null;
+  if (!KEY.test(key) || key.includes('..')) return null;
   const letter = key.startsWith('g:') ? key[2] : key.match(/:([tivm]):/)[1];
   return KIND_OF[letter];
 }

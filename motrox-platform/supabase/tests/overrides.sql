@@ -60,6 +60,7 @@ select public.t_check('keys: this place, everywhere, and page titles are accepte
   and not private.override_ok('g:t:0123456789', 'image', '{"alt":"x"}')
   and not private.override_ok('p:index.html:m:other', 'meta', '{"text":"x"}')
   and not private.override_ok('p:../index.html:t:abcdef0123:0', 'text', '{"text":"x"}')
+  and not private.override_ok('p:a/../b.html:i:abcdef0123:0', 'image', '{"alt":"x"}')
   and not private.override_ok('p:t:t:abcdef0123:0', 'text', '{"text":"x"}')
   and not private.override_ok('p:index.html:t:abcdef0123', 'text', '{"text":"x"}')
   and not private.override_ok('g:t:0123456789', 'text', '[]'));
@@ -90,7 +91,11 @@ select public.t_check('photos: a file under assets/, sizes, a description of up 
   and not private.override_ok('g:i:0123456789', 'image', '{"onerror":"x"}')
   and not private.override_ok('g:i:0123456789', 'image', '{"src":"assets/a.webp","srcset":[{"src":"http://x/y.webp","w":1}]}')
   and not private.override_ok('g:i:0123456789', 'image', '{"src":"assets/a.webp","srcset":[{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1}]}'));
-select public.t_check('videos are not accepted yet', not private.override_ok('g:v:0123456789', 'video', '{"src":"assets/a.mp4"}'));
+select public.t_check('a video edit that is not exactly {"media": id} is refused', private.override_ok('g:v:0123456789', 'video', '{"src":"assets/a.mp4"}') is false);
+select public.t_check('a text or title edit whose one key is not "text" is refused (a table check lets null through, so the answer must be false)',
+  private.override_ok('g:t:0123456789', 'text', '{"html":"y"}') is false
+  and private.override_ok('p:index.html:m:title', 'meta', '{"x":"y"}') is false
+  and private.override_ok('g:t:0123456789', 'text', '{"text":null}') is false);
 
 -- staff save edits --------------------------------------------------------------------------------------------
 set local role authenticated;

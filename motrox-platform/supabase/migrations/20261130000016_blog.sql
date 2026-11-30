@@ -64,7 +64,7 @@ create table public.blog_posts (
   read_minutes integer not null default 1 check (read_minutes between 1 and 60),
   hero_media uuid references public.media (id),
   hero_src text check (hero_src ~ '^assets/[A-Za-z0-9._/-]{1,200}$' and hero_src !~ '\.\.'),
-  hero_srcset jsonb check (private.blog_srcset_ok(hero_srcset)),
+  hero_srcset jsonb check (hero_srcset is null or private.blog_srcset_ok(hero_srcset)), -- null for an uploaded photo (the table check below pairs them)
   hero_alt text not null check (char_length(hero_alt) between 1 and 300 and hero_alt !~ '[<>]'),
   services jsonb not null default '[]'::jsonb check (private.blog_services_ok(services)),
   body text not null check (char_length(body) between 1 and 20000 and body !~ '[\x01-\x08\x0b\x0c\x0e-\x1f]' and private.blog_links_ok(body)),

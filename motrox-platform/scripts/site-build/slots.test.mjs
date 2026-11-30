@@ -310,7 +310,7 @@ describe('edit rules (the same ones the database enforces)', () => {
     expect(kindOfKey(`p:services/a.html:t:${h}:0`)).toBe('text');
     expect(kindOfKey(`p:a.html:i:${h}:12`)).toBe('image');
     expect(kindOfKey('p:a.html:m:title')).toBe('meta');
-    for (const bad of ['', 'x', 'g:t:xyz', `g:z:${h}`, `p:../a.html:t:${h}:0`.replace('..', '<>'), 'p:a.html:m:other', `p:a.html:t:${h}`]) expect(kindOfKey(bad), bad).toBeNull();
+    for (const bad of ['', 'x', 'g:t:xyz', `g:z:${h}`, `p:../a.html:t:${h}:0`, `p:a/../b.html:i:${h}:0`, 'p:a.html:m:other', `p:a.html:t:${h}`]) expect(kindOfKey(bad), bad).toBeNull();
   });
 
   it('checks text, titles and photo edits', () => {

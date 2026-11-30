@@ -14,7 +14,7 @@ declare
   s jsonb;
   v_max integer;
 begin
-  if p_key !~ '^(g:[tiv]:[0-9a-f]{10}|p:[A-Za-z0-9._/-]{1,112}\.html:[tiv]:[0-9a-f]{10}:[0-9]{1,3}|p:[A-Za-z0-9._/-]{1,112}\.html:m:(title|description|og_title|og_description|tw_title|tw_description))$' then
+  if p_key !~ '^(g:[tiv]:[0-9a-f]{10}|p:[A-Za-z0-9._/-]{1,112}\.html:[tiv]:[0-9a-f]{10}:[0-9]{1,3}|p:[A-Za-z0-9._/-]{1,112}\.html:m:(title|description|og_title|og_description|tw_title|tw_description))$' or p_key ~ '\.\.' then
     return false;
   end if;
   v_letter := case when p_key like 'g:%' then substr(p_key, 3, 1) else substring(p_key from ':([tivm]):') end;
@@ -25,11 +25,11 @@ begin
 
   if p_kind in ('text', 'meta') then
     v_max := case when p_kind = 'meta' then 300 else 2000 end;
-    return (select count(*) from jsonb_object_keys(p_value)) = 1
+    return coalesce((select count(*) from jsonb_object_keys(p_value)) = 1
       and jsonb_typeof(p_value -> 'text') = 'string'
       and char_length(p_value ->> 'text') between 1 and v_max
       and (p_value ->> 'text') !~ '[<>]'
-      and (p_value ->> 'text') !~ '[\x01-\x08\x0b\x0c\x0e-\x1f]';
+      and (p_value ->> 'text') !~ '[\x01-\x08\x0b\x0c\x0e-\x1f]', false); -- never null: a table check lets null through
   end if;
 
   if p_kind = 'image' then
