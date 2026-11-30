@@ -10,9 +10,10 @@ import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { loadOverrides, loadPage, removeOverrides, saveOverride } from '../lib/overrides';
+import { largestImage, loadUploaded, mediaUrl, videoFile } from '../lib/media';
 import {
   defaultScope, effectiveImage, effectiveMeta, effectiveText, fileName, imageEditValue, regionOrder, seoHint, shapeWarning, siteUrl, textProblem,
-  type ImageSlot, type MediaEntry, type MetaName, type MetaSlot, type Override, type OverrideKind, type OverrideMap, type PageManifest, type Scope, type TextSlot,
+  type ImageSlot, type MetaName, type MetaSlot, type Override, type OverrideKind, type OverrideMap, type PageManifest, type Pick, type Scope, type TextSlot, type UploadedMedia, type VideoSlot,
 } from '../lib/slots';
 
 interface Store {
@@ -143,9 +144,11 @@ function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
   );
 }
 
-function ImageCard({ slot, store }: { slot: ImageSlot; store: Store }) {
+const uploadedImageUrl = (m: UploadedMedia) => { const f = largestImage(m); return f ? mediaUrl(m.id, f.file) : ''; };
+
+function ImageCard({ slot, store, uploaded }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia> }) {
   const view = effectiveImage(slot, store.edits);
-  const [picked, setPicked] = useState<MediaEntry | null>(null);
+  const [picked, setPicked] = useState<Pick | null>(null);
   const [alt, setAlt] = useState(view.alt);
   const [scope, setScope] = useState<Scope>(view.source === 'everywhere' ? 'everywhere' : 'place');
   const [choosing, setChoosing] = useState(false);
@@ -154,7 +157,7 @@ function ImageCard({ slot, store }: { slot: ImageSlot; store: Store }) {
   useEffect(() => setAlt(view.alt), [view.alt]);
   const altChanged = alt.trim() !== view.alt;
   const dirty = picked !== null || altChanged;
-  const warning = picked ? shapeWarning({ width: slot.width, height: slot.height }, picked) : null;
+  const warning = picked ? shapeWarning({ width: slot.width, height: slot.height }, picked.type === 'site' ? picked.entry : picked.media) : null;
 
   async function save() {
     const problem = textProblem(alt, 'alt');
@@ -178,8 +181,11 @@ function ImageCard({ slot, store }: { slot: ImageSlot; store: Store }) {
     setBusy(false);
   }
 
-  const shown = picked ? picked.src : view.src;
-  const replaced = view.source !== 'original' && typeof view.edit?.value.src === 'string';
+  const viewMedia = view.mediaId ? uploaded.get(view.mediaId) : undefined;
+  const shownUrl = picked ? (picked.type === 'site' ? siteUrl(picked.entry.src) : uploadedImageUrl(picked.media)) : viewMedia ? uploadedImageUrl(viewMedia) : view.mediaId ? '' : siteUrl(view.src);
+  const pickedName = picked ? (picked.type === 'site' ? fileName(picked.entry.src) : picked.media.name) : null;
+  const nowName = viewMedia ? viewMedia.name : view.mediaId ? 'an uploaded photo' : fileName(view.src);
+  const replaced = view.source !== 'original' && (view.mediaId !== null || typeof view.edit?.value.src === 'string');
   return (
     <li className="space-y-3 rounded-xl border border-concrete bg-white p-4">
       <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wide text-gunmetal">
@@ -188,22 +194,78 @@ function ImageCard({ slot, store }: { slot: ImageSlot; store: Store }) {
         {view.source !== 'original' ? EDITED : null}
       </div>
       <div className="flex flex-col gap-4 sm:flex-row">
-        <img src={siteUrl(shown)} alt={alt || 'No description yet'} className="h-40 w-full rounded-lg bg-concrete object-contain sm:w-56" loading="lazy" />
+        {shownUrl ? <img src={shownUrl} alt={alt || 'No description yet'} className="h-40 w-full rounded-lg bg-concrete object-contain sm:w-56" loading="lazy" /> : <span className="grid h-40 w-full place-items-center rounded-lg bg-concrete text-sm text-gunmetal sm:w-56">Preview not available</span>}
         <div className="min-w-0 flex-1 space-y-2">
           <Label htmlFor={`${slot.key}-alt`}>Description of the photo (alt text)</Label>
           <Input id={`${slot.key}-alt`} value={alt} maxLength={300} onChange={(e) => setAlt(e.target.value)} />
           <p className="text-sm text-gunmetal">Describe what the photo shows. It is read aloud to people who cannot see it and helps Google understand the page.</p>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setChoosing((c) => !c)}>{picked || replaced ? 'Choose a different photo' : 'Replace the photo'}</Button>
-            {picked ? <span className="text-sm">New: <b>{fileName(picked.src)}</b></span> : replaced ? <span className="text-sm">Now showing: <b>{fileName(view.src)}</b></span> : null}
+            {pickedName ? <span className="text-sm">New: <b>{pickedName}</b></span> : replaced ? <span className="text-sm">Now showing: <b>{nowName}</b></span> : null}
           </div>
           {warning ? <p className="text-sm text-amber-900" role="status">{warning}</p> : null}
           <ScopePick scope={scope} setScope={setScope} places={slot.places} noun="photo" />
         </div>
       </div>
-      {choosing ? <PhotoPicker current={shown} onPick={(m) => { setPicked(m); setChoosing(false); }} onClose={() => setChoosing(false)} /> : null}
+      {choosing ? <PhotoPicker current={picked ? (picked.type === 'site' ? picked.entry.src : picked.media.id) : view.mediaId ?? view.src} onPick={(p) => { setPicked(p); if (p.type === 'upload' && !alt.trim() && p.media.alt) setAlt(p.media.alt); setChoosing(false); }} onClose={() => setChoosing(false)} /> : null}
       {view.source !== 'original' ? <p className="text-sm text-gunmetal">Original: {fileName(slot.src)}{slot.alt ? ` · “${slot.alt}”` : ''}</p> : null}
       <Buttons dirty={dirty} busy={busy} edited={view.source !== 'original'} onSave={save} onReset={reset} error={error} />
+    </li>
+  );
+}
+
+function VideoCard({ slot, store, uploaded }: { slot: VideoSlot; store: Store; uploaded: Map<string, UploadedMedia> }) {
+  const edit = store.edits.get(slot.key) ?? store.edits.get(slot.gkey);
+  const currentId = typeof edit?.value.media === 'string' ? edit.value.media : null;
+  const current = currentId ? uploaded.get(currentId) : undefined;
+  const [picked, setPicked] = useState<UploadedMedia | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const shown = picked ?? current;
+  const file = shown ? videoFile(shown) : undefined;
+  const poster = shown?.files.find((f) => f.role === 'poster');
+
+  async function save() {
+    if (!picked) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await store.save(slot.key, 'video', { media: picked.id });
+      if (store.edits.has(slot.gkey)) await store.remove([slot.gkey]);
+      setPicked(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  }
+  async function reset() {
+    setBusy(true);
+    try { await store.remove([slot.key, slot.gkey].filter((k) => store.edits.has(k))); setPicked(null); } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  }
+
+  return (
+    <li className="space-y-3 rounded-xl border border-concrete bg-white p-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-wide text-gunmetal">
+        <span>Background video</span>
+        {edit ? EDITED : null}
+      </div>
+      <div className="flex flex-col gap-4 sm:flex-row">
+        {shown && file ? (
+          <video src={mediaUrl(shown.id, file.file)} poster={poster ? mediaUrl(shown.id, poster.file) : undefined} controls muted preload="metadata" className="max-h-48 w-full rounded-lg bg-carbon sm:w-72" />
+        ) : (
+          <span className="grid h-32 w-full place-items-center rounded-lg bg-concrete px-4 text-center text-sm text-gunmetal sm:w-72">
+            {slot.missing ? 'No video yet. This spot is waiting for one.' : 'The video that comes with the page'}
+          </span>
+        )}
+        <div className="min-w-0 flex-1 space-y-2 text-sm">
+          <p className="text-gunmetal">{shown ? <>Showing <b className="text-carbon">{shown.name}</b>.</> : slot.missing ? 'Visitors see the still picture until you add a video.' : 'Visitors see the video that comes with the page.'}</p>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setChoosing((c) => !c)}>{shown ? 'Choose a different video' : 'Add a video'}</Button>
+        </div>
+      </div>
+      {choosing ? <PhotoPicker kind="video" current={shown?.id} onPick={(p) => { if (p.type === 'upload') setPicked(p.media); setChoosing(false); }} onClose={() => setChoosing(false)} /> : null}
+      <Buttons dirty={picked !== null} busy={busy} edited={!!edit} onSave={save} onReset={reset} error={error} />
     </li>
   );
 }
@@ -219,6 +281,7 @@ function PageEditorContent() {
   const [edits, setEdits] = useState<OverrideMap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  const [uploaded, setUploaded] = useState<Map<string, UploadedMedia>>(new Map());
 
   useEffect(() => {
     setData(null);
@@ -226,6 +289,7 @@ function PageEditorContent() {
     Promise.all([loadPage(page), loadOverrides()])
       .then(([d, e]) => { setData(d); setEdits(e); })
       .catch(() => setError('Could not load this page. Go back and try again.'));
+    loadUploaded().then((list) => setUploaded(new Map(list.map((m) => [m.id, m])))).catch(() => undefined);
   }, [page]);
 
   const store = useMemo<Store | null>(() => {
@@ -287,9 +351,16 @@ function PageEditorContent() {
         </CardContent>
       </Card>
 
+      {data.videos.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-2xl">Video <span className="text-base font-normal text-gunmetal">({data.videos.length})</span></h2>
+          <ul className="space-y-4">{data.videos.map((s) => <VideoCard key={s.key} slot={s} store={store} uploaded={uploaded} />)}</ul>
+        </section>
+      ) : null}
+
       <section className="space-y-3">
         <h2 className="text-2xl">Photos <span className="text-base font-normal text-gunmetal">({data.images.length})</span></h2>
-        {data.images.length === 0 ? <p className="text-gunmetal">This page has no photos.</p> : <ul className="space-y-4">{data.images.map((s) => <ImageCard key={s.key} slot={s} store={store} />)}</ul>}
+        {data.images.length === 0 ? <p className="text-gunmetal">This page has no photos.</p> : <ul className="space-y-4">{data.images.map((s) => <ImageCard key={s.key} slot={s} store={store} uploaded={uploaded} />)}</ul>}
       </section>
 
       <section className="space-y-3">

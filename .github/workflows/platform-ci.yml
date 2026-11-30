@@ -116,3 +116,13 @@ jobs:
           else
             echo "::notice::Migration 013 is not applied to the database yet, so the content edit tests were skipped."
           fi
+      - name: Media library tests (skipped until migration 014 is applied)
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.media') is not null")" = "t" ]; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/media.sql
+          else
+            echo "::notice::Migration 014 is not applied to the database yet, so the media library tests were skipped."
+          fi

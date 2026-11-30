@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyRelease } from './site-build/apply.mjs';
+import { downloadMedia } from './site-build/media-files.mjs';
 import { checkSite } from './site-build/seo-guard.mjs';
 import { copySite } from './site-build/site-files.mjs';
 
@@ -65,6 +66,7 @@ export async function runBuild({ root, out, releaseFile, apiBase, token, fetchIm
   const canReport = Boolean(release && apiBase && token);
   try {
     const applied = release ? applyRelease(out, release) : { changed: false, counts: {} };
+    if (release) await downloadMedia({ dir: out, release, ids: applied.usedMedia ?? new Set(), apiBase, fetchImpl, wait, log });
     if (release) log(`release ${release.version}: ${applied.changed ? 'content applied ' + JSON.stringify(applied.counts) : 'no edits, identical to the repository'}`);
     const { errors, checked } = checkSite(out);
     if (errors.length) {

@@ -14,7 +14,8 @@ export const manifestFileName = (page) => page.replace(/\//g, '__') + '.json';
 const managedBySettings = (text) => Object.keys(settingTokenCounts(text)).length > 0;
 
 export function buildManifest(root) {
-  const pages = siteFiles(root).filter((f) => f.endsWith('.html'));
+  const present = new Set(siteFiles(root));
+  const pages = [...present].filter((f) => f.endsWith('.html'));
   const scanned = pages.map((page) => ({ page, ...scan(fs.readFileSync(path.join(root, page), 'utf8'), page) }));
 
   // how widely each text and each photo file is used across the whole site
@@ -40,6 +41,7 @@ export function buildManifest(root) {
   for (const { page, slots } of scanned) {
     const texts = [];
     const images = [];
+    const videos = [];
     const meta = {};
     for (const s of slots) {
       if (s.kind === 'text') {
@@ -59,13 +61,18 @@ export function buildManifest(root) {
         if (!e.srcset && s.srcset) e.srcset = s.srcset;
         if (s.alt) e.alts.add(s.alt);
         entries.set(s.srcRoot, e);
+      } else if (s.kind === 'video') {
+        videos.push({
+          key: s.key, gkey: s.gkey, sources: s.sources.filter((x) => x.srcRoot).map((x) => ({ src: x.srcRoot, type: x.type })), poster: s.poster, region: s.region,
+          missing: s.sources.filter((x) => x.srcRoot).every((x) => !present.has(x.srcRoot)),
+        });
       } else if (s.kind === 'meta') {
         meta[s.name] = { key: s.key, text: s.text };
       }
     }
-    out.pages[page] = { page, title: meta.title?.text ?? page, meta, texts, images };
+    out.pages[page] = { page, title: meta.title?.text ?? page, meta, texts, images, videos };
     out.index.push({
-      page, title: meta.title?.text ?? page, texts: texts.filter((t) => !t.managed).length, images: images.length,
+      page, title: meta.title?.text ?? page, texts: texts.filter((t) => !t.managed).length, images: images.length, videos: videos.length,
       group: page.includes('/') ? page.split('/')[0] : 'pages',
     });
   }

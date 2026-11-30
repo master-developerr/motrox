@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   defaultScope, effectiveImage, effectiveMeta, effectiveText, fileName, formatBytes, imageEditValue, manifestFileName, mediaValue, seoHint,
-  shapeWarning, siteUrl, textProblem, type ImageSlot, type MediaEntry, type OverrideMap, type TextSlot,
+  shapeWarning, siteUrl, textProblem, type ImageSlot, type MediaEntry, type OverrideMap, type Pick, type TextSlot, type UploadedMedia,
 } from './slots';
 
 const text: TextSlot = { key: 'p:about.html:t:aaaaaaaaaa:0', gkey: 'g:t:aaaaaaaaaa', text: 'Original', label: 'Paragraph', region: 'Page', pages: 1, places: 1 };
@@ -53,9 +53,11 @@ describe('what is shown for a photo', () => {
 });
 
 describe('saving a photo edit', () => {
-  const base = { slot: image, alt: 'x', altChanged: false, picked: null as MediaEntry | null };
+  const base = { slot: image, alt: 'x', altChanged: false, picked: null as Pick | null };
+  const site = (entry: MediaEntry): Pick => ({ type: 'site', entry });
+  const upload: UploadedMedia = { id: '33333333-3333-3333-3333-333333333333', kind: 'image', name: 'Front', alt: 'The front', width: 1600, height: 1000, files: [], bytes: 1, created_at: '', archived_at: null };
   it('saves a picked photo with its sizes', () => {
-    expect(imageEditValue({ ...base, picked: entry, scope: 'place', edits: edits() })).toEqual({
+    expect(imageEditValue({ ...base, picked: site(entry), scope: 'place', edits: edits() })).toEqual({
       src: 'assets/workshop/g5.webp', srcset: entry.srcset, width: 1100, height: 785,
     });
   });
@@ -69,12 +71,22 @@ describe('saving a photo edit', () => {
   it('choosing another photo replaces the earlier one completely (no leftover sizes)', () => {
     const small: MediaEntry = { ...entry, src: 'assets/brands/audi.webp', srcset: null, width: 720, height: 374 };
     const e = edits([image.key, 'image', mediaValue(entry)]);
-    const v = imageEditValue({ ...base, picked: small, scope: 'place', edits: e });
+    const v = imageEditValue({ ...base, picked: site(small), scope: 'place', edits: e });
     expect(v).toEqual({ src: 'assets/brands/audi.webp', width: 720, height: 374 });
   });
   it('an edit for everywhere does not drag along a place-only edit', () => {
     const e = edits([image.key, 'image', { alt: 'place alt' }]);
-    expect(imageEditValue({ ...base, picked: entry, scope: 'everywhere', edits: e })).not.toHaveProperty('alt');
+    expect(imageEditValue({ ...base, picked: site(entry), scope: 'everywhere', edits: e })).not.toHaveProperty('alt');
+  });
+  it('saves an uploaded photo by its id, with no leftover website file or sizes', () => {
+    const e = edits([image.key, 'image', mediaValue(entry)]);
+    expect(imageEditValue({ ...base, picked: { type: 'upload', media: upload }, altChanged: true, alt: 'The front of the workshop', scope: 'place', edits: e })).toEqual({
+      media: upload.id, alt: 'The front of the workshop',
+    });
+  });
+  it('shows an uploaded photo as an edit that points at the library', () => {
+    const v = effectiveImage(image, edits([image.key, 'image', { media: upload.id, alt: 'x' }]));
+    expect(v).toMatchObject({ mediaId: upload.id, src: '', source: 'place', alt: 'x' });
   });
 });
 

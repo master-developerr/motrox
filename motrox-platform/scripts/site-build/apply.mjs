@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BASELINE, validateSettings, digitsOf, dashedOf } from './settings.mjs';
 import { formatHours, schemaHours, pyJson } from './hours.mjs';
-import { parseOverrides } from './overrides.mjs';
+import { parseMedia, parseOverrides } from './overrides.mjs';
 import { applyOverrides } from './slots.mjs';
 
 /** Files whose text may carry site details. Everything else is copied untouched. */
@@ -126,9 +126,11 @@ export function applyRelease(dir, release) {
   }
   const plan = buildPlan(release.snapshot.settings);
   const overrides = parseOverrides(release.snapshot.overrides);
+  const media = parseMedia(release.snapshot.media);
   const counts = {};
   const orphans = [];
-  if (planIsEmpty(plan) && overrides.size === 0) return { changed: false, counts, orphans };
+  const usedMedia = new Set();
+  if (planIsEmpty(plan) && overrides.size === 0) return { changed: false, counts, orphans, usedMedia };
 
   // 1. staff edits to text, photos and titles (found by what the page says today)
   const removed = {};
@@ -137,8 +139,9 @@ export function applyRelease(dir, release) {
     for (const rel of listFiles(dir).filter((f) => f.endsWith('.html'))) {
       const file = path.join(dir, rel);
       const before = fs.readFileSync(file, 'utf8');
-      const res = applyOverrides(before, rel, overrides);
+      const res = applyOverrides(before, rel, overrides, { media });
       for (const k of res.matched) used.add(k);
+      for (const id of res.usedMedia) usedMedia.add(id);
       for (const [k, n] of Object.entries(res.removed)) removed[k] = (removed[k] ?? 0) + n;
       if (res.html !== before) fs.writeFileSync(file, res.html);
     }
@@ -165,5 +168,5 @@ export function applyRelease(dir, release) {
       throw new Error('The pages no longer match the starting content, so nothing was published (' + problems.join('; ') + ').');
     }
   }
-  return { changed: true, counts, orphans, edits: overrides.size };
+  return { changed: true, counts, orphans, edits: overrides.size, usedMedia };
 }

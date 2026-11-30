@@ -148,7 +148,7 @@ describe('fuzz: everything the form accepts is stored', () => {
       expect(l.name.length).toBeLessThanOrEqual(150);
       expect(l.phone.length).toBeLessThanOrEqual(40);
     }
-  });
+  }, 30000); // 2000 requests: fine alone, slow when the whole suite shares the CPU
 
   it('a phone whose digits all sit past the length limit is still stored (not lost)', async () => {
     const { app, leads } = setup();

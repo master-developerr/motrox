@@ -10,10 +10,13 @@ import {
   type LeadRow,
 } from '@motrox/shared';
 import { registerContentRoutes, type ContentDeps } from './content';
+import { registerMediaRoutes, type MediaDeps } from './media';
 import { Timeout, withTimeout } from './util';
 
 /** Everything the app needs from the outside world, so tests can replace it. */
 export interface Deps extends ContentDeps {
+  /** The photo and video library (Phase 13). Absent until the storage bucket is connected. */
+  media?: MediaDeps;
   allowedOrigins: string[];
   /** Calls the database function create_lead(). Throws on database failure. */
   createLead(row: LeadRow): Promise<{ reference: string; inserted: boolean }>;
@@ -72,11 +75,12 @@ export function createApp(deps: Deps) {
   // exact-origin CORS for allowed origins only (production is same-origin and needs none)
   app.use('/api/*', async (c, next) => {
     const origin = c.req.header('Origin');
-    if (origin && deps.allowedOrigins.includes(origin)) {
+    const isMedia = c.req.path.startsWith('/api/v1/media');
+    if (origin && (deps.allowedOrigins.includes(origin) || (isMedia && (deps.media?.adminOrigins ?? []).includes(origin)))) {
       c.header('Access-Control-Allow-Origin', origin);
       c.header('Vary', 'Origin');
       c.header('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
-      c.header('Access-Control-Allow-Headers', 'Content-Type');
+      c.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       c.header('Access-Control-Max-Age', '600');
     }
     if (c.req.method === 'OPTIONS') return c.body(null, 204);
@@ -222,6 +226,7 @@ export function createApp(deps: Deps) {
   });
 
   registerContentRoutes(app, deps);
+  registerMediaRoutes(app, deps.media, deps.dbTimeoutMs ?? 5000);
 
   app.notFound((c) => c.json({ ok: false, code: 'not_found' }, 404, NO_STORE));
   app.onError((_err, c) => {

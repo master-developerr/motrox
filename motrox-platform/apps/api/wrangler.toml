@@ -6,6 +6,8 @@ workers_dev = true
 [vars]
 # Exact origins only. The Vercel preview now; production origin is added at launch (Phase 11).
 ALLOWED_ORIGINS = "https://motrox.vercel.app,http://localhost:3000,http://127.0.0.1:5500"
+# The admin may upload photos and videos to the media library (Phase 13).
+ADMIN_ORIGINS = "https://admin-motrox.vercel.app,http://localhost:5173"
 
 # Workers rate limiting binding: 10 lead requests per minute per key (IP).
 # Verify the syntax against current Cloudflare docs when deploying.
@@ -33,5 +35,12 @@ crons = ["17 3 * * *", "*/2 * * * *"]
 #   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY, HEALTHCHECK_KEEPALIVE_URL
 #   VERCEL_DEPLOY_HOOK_URL  starts the website build when an owner publishes (Phase 13; docs/content.md)
 #   CONTENT_BUILD_TOKEN     lets the website build report back (the same value is set on the website's Vercel project)
+#   SUPABASE_PUBLISHABLE_KEY  the public key (sb_publishable_...): used only to ask, as the signed-in person, whether they may upload
 
-# R2 bindings (lead inbox, backups) are added in Phase 14, once R2 is enabled.
+# Photos and videos staff upload (Phase 13): a PRIVATE bucket; the Worker stores and serves the files.
+# Create the bucket BEFORE deploying this Worker: see docs/content.md.
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "motrox-media"
+
+# R2 for the lead inbox (Phase 14) is added later.

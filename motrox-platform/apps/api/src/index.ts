@@ -11,6 +11,9 @@ export interface Env {
   TURNSTILE_SECRET_KEY?: string; // Worker secret
   HEALTHCHECK_KEEPALIVE_URL?: string; // Worker secret: Healthchecks.io ping address for the daily keep-alive
   VERCEL_DEPLOY_HOOK_URL?: string; // Worker secret: starts a website build when an owner publishes (Phase 13)
+  SUPABASE_PUBLISHABLE_KEY?: string; // public key: used only to ask the database, as the signed-in person, whether they may upload
+  ADMIN_ORIGINS?: string; // comma-separated exact origins of the admin, allowed to upload to the media library
+  MEDIA?: R2Bucket; // private R2 bucket for uploaded photos and videos (Phase 13)
   CONTENT_BUILD_TOKEN?: string; // Worker secret: lets the website build report back; the same value is set on the website's Vercel project
   ALLOWED_ORIGINS: string; // comma-separated exact origins
   LEAD_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
@@ -85,6 +88,44 @@ function buildDeps(env: Env): Deps {
     },
 
     buildToken: env.CONTENT_BUILD_TOKEN,
+
+    media: env.MEDIA && env.SUPABASE_PUBLISHABLE_KEY
+      ? {
+          adminOrigins: (env.ADMIN_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+          async canUpload(token) {
+            const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/content_can_upload`, {
+              method: 'POST',
+              headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY!, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+              body: '{}',
+            });
+            return res.ok && (await res.json()) === true;
+          },
+          async userId(token) {
+            const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY!, Authorization: `Bearer ${token}` } });
+            return res.ok ? ((await res.json()) as { id?: string }).id ?? null : null;
+          },
+          storage: {
+            async put(key, body, contentType) {
+              await env.MEDIA!.put(key, body, { httpMetadata: { contentType } });
+            },
+            async get(key, range) {
+              const obj = await env.MEDIA!.get(key, range ? { range } : undefined);
+              if (!obj) return null;
+              return { body: obj.body, contentType: obj.httpMetadata?.contentType ?? 'application/octet-stream', size: obj.size, range };
+            },
+            async delete(key) {
+              await env.MEDIA!.delete(key);
+            },
+          },
+          async addMedia(row) {
+            const { error } = await db.rpc('add_media', {
+              p_id: row.id, p_kind: row.kind, p_name: row.name, p_alt: row.alt, p_width: row.width, p_height: row.height,
+              p_files: row.files, p_bytes: row.bytes, p_by: row.by,
+            });
+            if (error) throw new Error(error.code ?? 'db_error');
+          },
+        }
+      : undefined,
 
     log(event) {
       console.log(JSON.stringify(event)); // request id, route, status, outcome, latency only
