@@ -104,13 +104,18 @@
       page: 'offer/index.html'
     };
   }
+  /* Meta: the browser identifiers (only while the pixel runs) and whether the visitor said no */
+  function withMeta(p) {
+    try { var m = w.mxMeta ? w.mxMeta() : {}; if (m.fbp) p.fbp = m.fbp; if (m.fbc) p.fbc = m.fbc; if (w.mxAdsDenied && w.mxAdsDenied()) p.ads_denied = true; } catch (e) {}
+    return p;
+  }
   var reachable = function () { return digits(phoneIn.value).length >= 7; };
 
   /* unfinished entry: saved a moment after the visitor stops typing, only once there is a number to reach them on */
   var timer = null, lastLive = '';
   function live() {
     if (!LIVE || !reachable()) return;
-    var p = payload(), body = JSON.stringify(p);
+    var p = withMeta(payload()), body = JSON.stringify(p);
     if (body === lastLive) return;
     lastLive = body;
     post('/captures', p).catch(function () { lastLive = ''; });
@@ -124,11 +129,12 @@
   sendBtn.addEventListener('click', function () {
     clearTimeout(timer);
     if (!reachable()) return; /* no number: nothing is saved, and WhatsApp opens as it always did */
-    var p = payload();
+    var p = withMeta(payload());
     if (ts) p.turnstile_token = ts;
     var k = p.idempotency_key;
     pendingAdd({ key: k, t: Date.now(), payload: p });
-    trk('generate_lead', { form_variant: 'quiz', service_label: picked('svc').join(', '), contact_pref: 'WhatsApp' });
+    /* the reference is also the Meta event id: the server sends the same Lead with the same id and Meta counts it once */
+    trk('generate_lead', { form_variant: 'quiz', service_label: picked('svc').join(', '), contact_pref: 'WhatsApp' }, 'MX-' + k.replace(/-/g, '').slice(0, 8).toUpperCase());
     post('/leads', p).then(function (res) {
       trk('enquiry_saved', { outcome: 'saved', form_variant: 'quiz' }, res && res.reference);
       if (key === k) { key = null; lastLive = ''; } /* the next quiz from this page gets a fresh key */

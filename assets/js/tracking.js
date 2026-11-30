@@ -1,4 +1,4 @@
-/* Motrox tracking: Google Tag Manager, PostHog and Microsoft Clarity behind one consent choice.
+/* Motrox tracking: Google Tag Manager, PostHog, Microsoft Clarity and the Meta Pixel behind one consent choice.
    - Nothing loads, and nothing is stored in the browser, until the visitor presses Accept.
    - Every event goes through mxTrack(), which only passes an allow-list of harmless properties:
      never a name, phone, email, car, message, IP address or advertising click id.
@@ -16,6 +16,11 @@
   var useGtm = !!GTM && listed(CFG.gtmHosts);
   var usePh = !!PH && listed(CFG.hosts);
   var useCl = !!CL && listed(CFG.hosts);
+  /* Meta Pixel: its id is set from the admin (the build writes it into config.js). It may be set not to wait for Accept (metaWaitConsent false):
+     it then loads on every visit, except for a visitor who pressed "No thanks" or sends Global Privacy Control. */
+  var META = /^[0-9]{10,20}$/.test(CFG.metaPixelId || '') ? CFG.metaPixelId : '';
+  var useMeta = !!META && listed(CFG.metaHosts);
+  var metaWait = CFG.metaWaitConsent === true;
 
   var EVENTS = ['page_view', 'service_view', 'enquiry_form_started', 'enquiry_form_validation_error', 'generate_lead',
     'enquiry_saved', 'enquiry_save_failed', 'whatsapp_click', 'phone_click', 'offer_quiz_step', 'offer_whatsapp_send', 'promotion_clicked'];
@@ -56,7 +61,7 @@
     return m && m[1] !== 'index' ? m[1] : '';
   }
 
-  if (!useGtm && !usePh && !useCl) { w.mxTrack = function () {}; return; }
+  if (!useGtm && !usePh && !useCl && !useMeta) { w.mxTrack = function () {}; w.mxAdsDenied = function () { return false; }; w.mxMeta = function () { return {}; }; return; }
 
   /* ---------- consent: remembered for 12 months; Global Privacy Control counts as "no" ---------- */
   var KEY = 'mx-consent', YEAR = 365 * 864e5;
@@ -93,9 +98,10 @@
     };
     try { w.fetch(PH_HOST + '/capture/', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) }).catch(function () {}); } catch (e) {}
   }
-  function deliver(event, props) {
+  function deliver(event, props, id, skipMeta) {
     if (useGtm) { var o = { event: event }; for (var k in props) o[k] = props[k]; dl.push(o); }
     if (usePh) sendPostHog(event, props);
+    if (!skipMeta) metaDeliver(event, props, id);
   }
 
   /* Clarity records the screen, so every form area is hidden from it, whatever the project's masking setting is. */
@@ -120,6 +126,59 @@
     d.head.appendChild(s);
   }
 
+  /* ---------- Meta Pixel ---------- */
+  var metaOn = false;
+  function startMeta() {
+    if (metaOn || !useMeta) return;
+    metaOn = true;
+    if (!w.fbq) {
+      var n = w.fbq = function () { if (n.callMethod) n.callMethod.apply(n, arguments); else n.queue.push(arguments); };
+      if (!w._fbq) w._fbq = n;
+      n.push = n; n.loaded = true; n.version = '2.0'; n.queue = [];
+      var s = d.createElement('script'); s.async = true; s.src = 'https://connect.facebook.net/en_US/fbevents.js';
+      (d.head || d.documentElement).appendChild(s);
+    }
+    /* no automatic button or form events: only the events listed below are ever sent */
+    w.fbq('set', 'autoConfig', false, META);
+    w.fbq('init', META);
+    w.fbq('track', 'PageView');
+    var slug = serviceSlug();
+    if (slug) w.fbq('track', 'ViewContent', { content_name: slug, content_category: 'service' });
+  }
+  function metaParams(o) { var out = {}, k; for (k in o) if (Object.prototype.hasOwnProperty.call(o, k) && o[k] !== '' && o[k] != null) out[k] = o[k]; return out; }
+  /* Events the pixel gets. A Lead carries the enquiry's reference as its event id; the server sends the same Lead with the
+     same id (Conversions API), and Meta counts the pair once. Nothing here is a name, phone, email or message. */
+  function metaDeliver(event, p, id) {
+    if (!metaOn || typeof w.fbq !== 'function') return;
+    var opts = typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) ? { eventID: id } : undefined;
+    switch (event) {
+      case 'generate_lead': w.fbq('track', 'Lead', metaParams({ content_name: p.service_label, content_category: 'enquiry', form_variant: p.form_variant }), opts); break;
+      case 'whatsapp_click': w.fbq('track', 'Contact', metaParams({ content_category: 'whatsapp', location: p.location })); break;
+      case 'phone_click': w.fbq('track', 'Contact', metaParams({ content_category: 'phone', location: p.location })); break;
+      case 'offer_whatsapp_send': w.fbq('track', 'Contact', metaParams({ content_category: 'whatsapp', content_name: p.service_label, location: 'offer_quiz' })); break;
+      case 'enquiry_form_started': w.fbq('trackCustom', 'EnquiryFormStarted', metaParams({ form_variant: p.form_variant })); break;
+      case 'offer_quiz_step': w.fbq('trackCustom', 'OfferQuizStep', metaParams({ step: p.step, content_name: p.service_label })); break;
+      case 'promotion_clicked': w.fbq('trackCustom', 'PromotionClicked', metaParams({ promotion_id: p.promotion_id })); break;
+    }
+  }
+  /* Meta's two browser identifiers, for the server-side copy of an enquiry. Only while the pixel is actually running. */
+  function cookie(name) { var m = d.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; }
+  w.mxMeta = function () {
+    var out = {};
+    if (!metaOn) return out;
+    var fbp = cookie('_fbp'), fbc = cookie('_fbc');
+    if (!fbc) {
+      var q = new URLSearchParams(loc.search).get('fbclid');
+      if (!q) { try { q = (JSON.parse(w.sessionStorage.getItem('motrox_attribution') || '{}') || {}).fbclid; } catch (e) {} }
+      if (q && /^[A-Za-z0-9_-]{10,200}$/.test(q)) fbc = 'fb.1.' + Date.now() + '.' + q;
+    }
+    if (/^fb\.[0-2]\.\d{10,16}\.\d{5,20}$/.test(fbp)) out.fbp = fbp;
+    if (/^fb\.[0-2]\.\d{10,16}\.[A-Za-z0-9_-]{10,200}$/.test(fbc)) out.fbc = fbc;
+    return out;
+  };
+  /* true after "No thanks" or Global Privacy Control: the server then keeps this enquiry out of advertising reports */
+  w.mxAdsDenied = function () { return state === 'denied'; };
+
   function grant(remembered) {
     if (state === 'granted') return;
     state = 'granted'; if (!remembered) writeChoice('granted');
@@ -127,25 +186,30 @@
       loaded = true;
       if (useGtm) startGtm();
       if (useCl) startClarity();
+      if (useMeta) startMeta();
     }
     var pt = pageType();
     deliver('page_view', clean({ page_type: pt }));
     var slug = serviceSlug();
     if (slug) deliver('service_view', clean({ service_slug: slug, page_type: pt }));
-    queue.splice(0).forEach(function (q) { deliver(q[0], q[1]); });
+    queue.splice(0).forEach(function (q) { deliver(q[0], q[1], q[2], q[3]); });
   }
   function deny() {
     state = 'denied'; writeChoice('denied'); queue.length = 0; clearOwnStorage();
     if (useGtm) gtag('consent', 'update', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
     if (typeof w.clarity === 'function') w.clarity('consent', false);
+    if (metaOn && typeof w.fbq === 'function') w.fbq('consent', 'revoke');
   }
 
   /* The one function the rest of the site uses. Before a choice it keeps a few events; after "no" it drops everything. */
-  w.mxTrack = function (event, props) {
+  w.mxTrack = function (event, props, id) {
     if (EVENTS.indexOf(event) < 0 || state === 'denied') return;
     var p = clean(Object.assign({ page_type: pageType() }, props));
-    if (state === 'granted') deliver(event, p);
-    else if (queue.length < 30) queue.push([event, p]);
+    if (state === 'granted') { deliver(event, p, id); return; }
+    /* no choice yet: the Meta Pixel (when set not to wait) gets it now; the others keep a few events until a choice is made */
+    var sentMeta = metaOn && !metaWait;
+    if (sentMeta) metaDeliver(event, p, id);
+    if (queue.length < 30) queue.push([event, p, id, sentMeta]);
   };
 
   /* ---------- the banner: no accept without an equally easy "no thanks" ---------- */
@@ -160,7 +224,10 @@
     }
     banner = d.createElement('div');
     banner.className = 'mx-consent'; banner.setAttribute('role', 'region'); banner.setAttribute('aria-label', 'Cookies and analytics');
-    banner.innerHTML = '<p>We would like to use cookies and similar tools to see which pages help people and to measure our adverts. Nothing is switched on unless you say yes, and you can change your mind at any time. <a href="/privacy.html">Privacy policy</a></p>' +
+    var intro = useMeta && !metaWait
+      ? 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. Measuring our Facebook and Instagram adverts starts as soon as you visit; choose No thanks to stop it. Everything else is switched on only if you say yes, and you can change your mind at any time.'
+      : 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. Nothing is switched on unless you say yes, and you can change your mind at any time.';
+    banner.innerHTML = '<p>' + intro + ' <a href="/privacy.html">Privacy policy</a></p>' +
       '<div class="mx-consent-btns"><button type="button" data-mx="no">No thanks</button><button type="button" data-mx="yes">Accept</button></div>';
     banner.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('button[data-mx]');
@@ -228,6 +295,7 @@
     else if (saved === 'granted') grant(true);
     else if (saved === 'denied') state = 'denied';
     else openBanner();
+    if (useMeta && !metaWait && state !== 'denied') startMeta();
     hashOpen();
   }
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', start); else start();
