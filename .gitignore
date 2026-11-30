@@ -21,3 +21,6 @@ coverage/
 .DS_Store
 Thumbs.db
 *.log
+
+# Website build output (Phase 13)
+_site/

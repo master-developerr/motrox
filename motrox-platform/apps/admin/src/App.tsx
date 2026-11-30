@@ -5,6 +5,7 @@ import routerProvider from '@refinedev/react-router';
 import { supabase } from './lib/supabase';
 import { accessControlProvider, authProvider } from './providers/auth';
 import { Activity } from './pages/Activity';
+import { Content } from './pages/Content';
 import { Dashboard } from './pages/Dashboard';
 import { Integrations } from './pages/Integrations';
 import { IntegrationsGuide } from './pages/IntegrationsGuide';
@@ -15,6 +16,7 @@ import { MfaChallenge } from './pages/MfaChallenge';
 import { MfaEnroll } from './pages/MfaEnroll';
 import { NoAccess } from './pages/NoAccess';
 import { Requests } from './pages/Requests';
+import { SiteSettings } from './pages/SiteSettings';
 import { SetPassword } from './pages/SetPassword';
 import { Team } from './pages/Team';
 import { Unfinished } from './pages/Unfinished';
@@ -41,6 +43,8 @@ export default function App() {
           <Route path="/leads/:id" element={<LeadDetail />} />
           <Route path="/unfinished" element={<Unfinished />} />
           <Route path="/activity" element={<Activity />} />
+          <Route path="/content" element={<Content />} />
+          <Route path="/content/site" element={<SiteSettings />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/guide" element={<IntegrationsGuide />} />

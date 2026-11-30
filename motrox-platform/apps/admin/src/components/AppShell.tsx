@@ -57,6 +57,7 @@ export function AppShell({ identity, children }: { identity: Identity; children:
                   ) : null}
                 </NavLink>
               ) : null}
+              <NavLink to="/content" className={link}>Content</NavLink>
               <NavLink to="/team" className={link}>Team</NavLink>
               {isOwner ? <NavLink to="/integrations" className={link}>Integrations</NavLink> : null}
               <NavLink to="/activity" className={link}>Activity</NavLink>

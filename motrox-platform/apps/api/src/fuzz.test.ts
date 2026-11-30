@@ -70,6 +70,8 @@ function setup() {
   const caps: CaptureRow[] = [];
   const deps: Deps = {
     allowedOrigins: [ORIGIN],
+    getLatestRelease: async () => null,
+    reportBuild: async () => {},
     createLead: async (row) => {
       // the same two rules the database enforces on `leads`
       if (row.name.length < 1 || row.name.length > 150) throw new Error('23514');
