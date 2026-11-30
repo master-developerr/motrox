@@ -28,6 +28,7 @@ Nothing here goes in the repository (it is public). Add them under GitHub, Setti
 | `HC_BACKUP_URL` | GitHub | Healthchecks.io address for the backup check. |
 | `HC_VERIFY_URL` | GitHub | Healthchecks.io address for the monthly check. |
 | `HEALTHCHECK_KEEPALIVE_URL` | Worker secret | Healthchecks.io address for the keep-alive. |
+| `META_CAPI_TOKEN` | Worker secret | Meta Conversions API access token (Events Manager, your pixel, Settings, Conversions API, Generate access token). Set with `npx wrangler secret put META_CAPI_TOKEN`. Without it the pixel still works in the browser and the admin says the server-side copy is not being sent. |
 
 The **private** backup key (`AGE-SECRET-KEY-...`) is never given to GitHub, Cloudflare, Vercel or any tool. You keep it offline: a password manager entry plus a printed copy somewhere safe. **If it is lost, the backups cannot be opened.**
 

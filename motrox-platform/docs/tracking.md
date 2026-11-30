@@ -45,6 +45,17 @@ A small bar at the bottom of the page, shown once: "Accept" and "No thanks" with
 
 There are currently no promotion links on the site; add `data-promo="spring-offer"` to a link when you run one.
 
+## Meta Pixel and the Conversions API
+
+Set from the admin, **Content, Meta Pixel** (owners only). The owner pastes the base code Meta gives them; **only the Pixel ID is kept**. Press **Save and publish** and the website is rebuilt: the build writes the id (and the consent switch) into `assets/js/config.js` (`metaPixelId`, `metaWaitConsent`), and `assets/js/tracking.js` loads Meta's standard pixel for it. Pasting new code later replaces the pixel on every page, the offer page included, with no developer. With no pixel the site is byte for byte as before.
+
+- **Consent.** The owner chooses (default: do not wait). *Not waiting*: the pixel loads on every visit, except for a visitor who pressed "No thanks" earlier or whose browser sends Global Privacy Control; a "No thanks" pressed later revokes it. The cookie banner says so (its text changes). *Waiting*: it loads only after Accept, like GTM, PostHog and Clarity. The privacy policy must describe whichever is chosen.
+- **Addresses.** It runs on `metaHosts` in `config.js` (the real domain and the preview, so it can be tested with Meta's Test events). Automatic button and form events are switched off (`autoConfig` false); only the events below are sent.
+- **Events.** `page_view` is Meta's PageView on every page; `service_view` is ViewContent; `generate_lead` is **Lead**; `whatsapp_click` and `phone_click` are **Contact**; `offer_whatsapp_send` is Contact; `enquiry_form_started`, `offer_quiz_step` and `promotion_clicked` are custom events. Only the same allow-listed properties as the other tools are passed: never a name, phone, email, message or click id.
+- **Conversions API and deduplication.** When an enquiry is saved, the Worker also sends Meta a server-side **Lead** (`apps/api/src/meta.ts`). Both copies carry the same **event id, the enquiry reference** ("MX-XXXXXXXX", worked out from the enquiry's key in the browser and on the server), so Meta counts the pair once. The server copy is sent after the visitor's answer, only for a new enquiry (a repeat never sends again), with the email, phone and name scrambled (SHA-256), the visitor's IP address and browser, and Meta's `_fbp` and `_fbc` identifiers (sent by the browser only while the pixel runs). A visitor who said no (`ads_denied`) is not sent. If the database is down and the enquiry goes to the inbox, it is still sent once; the replay never sends.
+- **The access token** is a secret: `npx wrangler secret put META_CAPI_TOKEN` (from `apps/api`), never in the admin, the database or chat. The pixel id and the optional test event code come from the admin's settings. The admin screen shows whether the last server-side send worked (a heartbeat named `meta_capi`) and explains a failure in plain words.
+- **Testing.** Set a Test event code in the admin (from Meta's Test events screen), save, send an enquiry from the website: the Lead appears once from the Browser and once from the Server, marked as deduplicated. Clear the code afterwards.
+
 ## Google Tag Manager setup (done in the container, not in code)
 
 Every event is pushed to `dataLayer` as `{ event: "<name>", ...properties }`. In GTM:
