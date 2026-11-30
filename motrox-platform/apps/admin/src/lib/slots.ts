@@ -28,6 +28,15 @@ export interface ImageSlot {
   /** in how many places the photo file is used on the whole site */
   places: number;
 }
+export interface VideoSlot {
+  key: string;
+  gkey: string;
+  sources: { src: string; type: string }[];
+  poster: string | null;
+  region: string;
+  /** the page points at a video file that is not on the website yet */
+  missing: boolean;
+}
 export interface MetaSlot { key: string; text: string }
 export type MetaName = 'title' | 'description' | 'og_title' | 'og_description' | 'tw_title' | 'tw_description';
 export interface PageManifest {
@@ -36,8 +45,26 @@ export interface PageManifest {
   meta: Partial<Record<MetaName, MetaSlot>>;
   texts: TextSlot[];
   images: ImageSlot[];
+  videos: VideoSlot[];
 }
-export interface PageIndexEntry { page: string; title: string; texts: number; images: number; group: string }
+export interface PageIndexEntry { page: string; title: string; texts: number; images: number; videos: number; group: string }
+
+export interface UploadedFile { file: string; role: 'image' | 'video' | 'webm' | 'poster'; w?: number; h?: number; bytes: number; sha256: string; mime: string }
+/** A photo or video staff uploaded (the library table). */
+export interface UploadedMedia {
+  id: string;
+  kind: 'image' | 'video';
+  name: string;
+  alt: string | null;
+  width: number | null;
+  height: number | null;
+  files: UploadedFile[];
+  bytes: number;
+  created_at: string;
+  archived_at: string | null;
+}
+/** What was chosen in the photo picker: a photo already on the website, or one that was uploaded. */
+export type Pick = { type: 'site'; entry: MediaEntry } | { type: 'upload'; media: UploadedMedia };
 export interface MediaEntry {
   src: string;
   /** the edit key that replaces this photo file everywhere it is used */
@@ -81,6 +108,8 @@ export function effectiveMeta(slot: MetaSlot, edits: OverrideMap): { text: strin
 
 export interface ImageView {
   src: string;
+  /** set when the photo comes from the uploads library (then `src` is empty) */
+  mediaId: string | null;
   srcset: SrcsetEntry[] | null;
   width: number | null;
   height: number | null;
@@ -94,13 +123,15 @@ export function effectiveImage(slot: ImageSlot, edits: OverrideMap): ImageView {
   const here = edits.get(slot.key);
   const all = edits.get(slot.gkey);
   const edit = here ?? all;
-  const v = (edit?.value ?? {}) as { src?: string; srcset?: SrcsetEntry[]; width?: number; height?: number; alt?: string };
+  const v = (edit?.value ?? {}) as { src?: string; media?: string; srcset?: SrcsetEntry[]; width?: number; height?: number; alt?: string };
+  const uploaded = typeof v.media === 'string';
   const replaced = typeof v.src === 'string';
   return {
-    src: replaced ? v.src! : slot.src,
-    srcset: replaced ? (v.srcset ?? null) : slot.srcset,
-    width: replaced ? (v.width ?? null) : slot.width,
-    height: replaced ? (v.height ?? null) : slot.height,
+    src: uploaded ? '' : replaced ? v.src! : slot.src,
+    mediaId: uploaded ? v.media! : null,
+    srcset: uploaded ? null : replaced ? (v.srcset ?? null) : slot.srcset,
+    width: uploaded ? null : replaced ? (v.width ?? null) : slot.width,
+    height: uploaded ? null : replaced ? (v.height ?? null) : slot.height,
     alt: typeof v.alt === 'string' ? v.alt : slot.alt,
     source: here ? 'place' : all ? 'everywhere' : 'original',
     edit,
@@ -123,7 +154,7 @@ export function mediaValue(entry: MediaEntry): { src: string; srcset?: SrcsetEnt
  * photo back on this page.
  */
 export function imageEditValue(opts: {
-  picked: MediaEntry | null;
+  picked: Pick | null;
   altChanged: boolean;
   alt: string;
   scope: Scope;
@@ -135,23 +166,28 @@ export function imageEditValue(opts: {
   const value: Record<string, unknown> = { ...carried };
   if (picked) {
     delete value.media;
+    delete value.src;
     delete value.srcset;
     delete value.width;
     delete value.height;
-    Object.assign(value, mediaValue(picked));
+    Object.assign(value, picked.type === 'site' ? mediaValue(picked.entry) : { media: picked.media.id });
   }
   if (altChanged) value.alt = alt.trim();
   return value;
 }
 
 /** A warning when a replacement photo has a clearly different shape from the one it replaces. */
-export function shapeWarning(current: { width: number | null; height: number | null }, entry: MediaEntry): string | null {
+export function shapeWarning(current: { width: number | null; height: number | null }, entry: { width: number | null; height: number | null }): string | null {
   if (!current.width || !current.height || !entry.width || !entry.height) return null;
   const a = current.width / current.height;
   const b = entry.width / entry.height;
   const diff = Math.abs(a - b) / a;
   if (diff < 0.12) return null;
   return `This photo is ${b > a ? 'wider' : 'taller'} than the one it replaces (${entry.width} x ${entry.height} instead of ${current.width} x ${current.height}), so it will be cropped to fit.`;
+}
+
+export function fmtDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Dubai', day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function fileName(path: string): string {

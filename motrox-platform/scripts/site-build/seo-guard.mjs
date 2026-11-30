@@ -7,11 +7,10 @@ import { listFiles } from './apply.mjs';
 export const SITE_ORIGIN = 'https://www.motroxauto.ae/';
 export const LIMITS = Object.freeze({ title: 70, description: 200 });
 
-/** Files the pages point at that are not in the repository yet (the hero and offer videos). Listed so nothing new slips in. */
+/** Files the pages point at that are not in the repository yet (the home page's background video, waiting for an upload). Listed so nothing new slips in. */
 export const KNOWN_MISSING = new Set([
   'assets/hero/motrox-hero.webm',
   'assets/hero/motrox-hero.mp4',
-  'offer/motrox-workshop.mp4',
 ]);
 
 const SKIP_URL = /^(https?:|mailto:|tel:|data:|javascript:|\/\/|#)/;
@@ -65,8 +64,10 @@ export function checkSite(dir) {
       }
     }
 
-    for (const m of html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
-      const raw = m[1];
+    const live = html.replace(/<!--[\s\S]*?-->/g, ''); // commented-out markup is not part of the page
+    const refs = [...live.matchAll(/\b(?:href|src|poster)="([^"]+)"/g)].map((m) => m[1]);
+    for (const m of live.matchAll(/\bsrcset="([^"]+)"/g)) for (const part of m[1].split(',')) refs.push(part.trim().split(/\s+/)[0]);
+    for (const raw of refs) {
       if (SKIP_URL.test(raw)) continue;
       const clean = raw.split('#')[0].split('?')[0];
       if (!clean) continue;

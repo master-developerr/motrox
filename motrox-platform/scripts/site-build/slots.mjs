@@ -63,17 +63,36 @@ export function scan(html, page) {
     return n;
   };
   let inBody = false;
+  let video = null;
 
   tokens.forEach((t, i) => {
     if (t.type === 'open') {
       stack.push({ tag: t.tag, idx: i });
       if (t.tag === 'body') inBody = true;
+      if (t.tag === 'video' && inBody) video = { token: i, sources: [] };
     } else if (t.type === 'close') {
+      if (t.tag === 'video' && video) {
+        const first = video.sources.find((s) => isLocal(s.src))?.src ?? getAttr(tokens[video.token].raw, 'src') ?? getAttr(tokens[video.token].raw, 'poster');
+        if (isLocal(first)) {
+          const h = hash10(rootOf(page, first));
+          const n = next('v', h);
+          const poster = getAttr(tokens[video.token].raw, 'poster');
+          slots.push({
+            kind: 'video', key: `p:${page}:v:${h}:${n}`, gkey: `g:v:${h}`, token: video.token, hash: h, occ: n, region: 'Page',
+            sources: video.sources, src: getAttr(tokens[video.token].raw, 'src'), poster: poster && isLocal(poster) ? rootOf(page, poster) : null,
+            srcRoot: rootOf(page, first),
+          });
+        }
+        video = null;
+      }
       for (let j = stack.length - 1; j >= 0; j--) {
         if (stack[j].tag === t.tag) { stack.length = j; break; }
       }
     } else if (t.type === 'void') {
-      if (t.tag === 'img' && inBody) {
+      if (t.tag === 'source' && video) {
+        const src = getAttr(t.raw, 'src');
+        video.sources.push({ token: i, type: getAttr(t.raw, 'type') ?? '', src, srcRoot: isLocal(src) ? rootOf(page, src) : null });
+      } else if (t.tag === 'img' && inBody) {
         const src = getAttr(t.raw, 'src');
         if (!isLocal(src)) return;
         const h = hash10(rootOf(page, src)); // the file's real path, so "everywhere" also reaches pages in sub-folders
@@ -145,6 +164,28 @@ function syncJsonLd(raw, pairs) {
   return out;
 }
 
+export const mediaPath = (id, file) => `assets/cms/${id}/${file}`;
+
+/** A library photo as an image edit: the largest size is the main file, every size goes in the srcset. */
+export function imageFromMedia(id, rec) {
+  const sizes = rec.files.filter((f) => f.role === 'image').sort((a, b) => a.w - b.w);
+  if (rec.kind !== 'image' || sizes.length === 0) throw new Error(`The library entry ${id} is not a photo, so nothing was published.`);
+  const main = sizes[sizes.length - 1];
+  return {
+    src: mediaPath(id, main.file),
+    ...(sizes.length > 1 ? { srcset: sizes.map((f) => ({ src: mediaPath(id, f.file), w: f.w })) } : {}),
+    width: main.w, height: main.h,
+  };
+}
+
+export function videoFiles(id, rec) {
+  const mp4 = rec.files.find((f) => f.role === 'video');
+  if (rec.kind !== 'video' || !mp4) throw new Error(`The library entry ${id} is not a video, so nothing was published.`);
+  const webm = rec.files.find((f) => f.role === 'webm');
+  const poster = rec.files.find((f) => f.role === 'poster');
+  return { mp4: mediaPath(id, mp4.file), webm: webm ? mediaPath(id, webm.file) : null, poster: poster ? mediaPath(id, poster.file) : null };
+}
+
 function applyImage(tagRaw, slot, value, page) {
   let raw = tagRaw;
   if (value.src) {
@@ -165,8 +206,16 @@ function applyImage(tagRaw, slot, value, page) {
  * Applies staff edits to one page. `overrides` maps a key to { kind, value }.
  * Returns the new page plus which keys were used and how many settings values sat inside replaced text.
  */
-export function applyOverrides(html, page, overrides) {
+export function applyOverrides(html, page, overrides, ctx = {}) {
   const get = (k) => (k ? overrides.get(k) : undefined);
+  const mediaMap = ctx.media ?? new Map();
+  const usedMedia = new Set();
+  const lookup = (id) => {
+    const rec = mediaMap.get(id);
+    if (!rec) throw new Error(`A photo or video used by an edit (${id}) is missing from the release, so nothing was published.`);
+    usedMedia.add(id);
+    return rec;
+  };
   const { tokens, slots } = scan(html, page);
   const out = tokens.map((t) => t.raw);
   const matched = new Set();
@@ -194,8 +243,24 @@ export function applyOverrides(html, page, overrides) {
       const used = get(slot.key) ? slot.key : get(slot.gkey) ? slot.gkey : null;
       if (!used) continue;
       matched.add(used);
-      out[slot.token] = applyImage(tokens[slot.token].raw, slot, overrides.get(used).value, page);
-      if (typeof overrides.get(used).value.alt === 'string') noteRemoved(slot.alt);
+      let value = overrides.get(used).value;
+      if (value.media) value = { ...imageFromMedia(value.media, lookup(value.media)), ...(value.alt !== undefined ? { alt: value.alt } : {}) };
+      out[slot.token] = applyImage(tokens[slot.token].raw, slot, value, page);
+      if (typeof value.alt === 'string') noteRemoved(slot.alt);
+    } else if (slot.kind === 'video') {
+      const used = get(slot.key) ? slot.key : get(slot.gkey) ? slot.gkey : null;
+      if (!used) continue;
+      matched.add(used);
+      const id = overrides.get(used).value.media;
+      const files = videoFiles(id, lookup(id));
+      for (const s of slot.sources) {
+        if (/webm/i.test(s.type)) out[s.token] = files.webm ? setAttr(tokens[s.token].raw, 'src', relFrom(page, files.webm)) : '';
+        else out[s.token] = setAttr(tokens[s.token].raw, 'src', relFrom(page, files.mp4));
+      }
+      let open = tokens[slot.token].raw;
+      if (slot.sources.length === 0 && slot.src) open = setAttr(open, 'src', relFrom(page, files.mp4));
+      if (files.poster) open = setAttr(open, 'poster', relFrom(page, files.poster));
+      out[slot.token] = open;
     } else if (slot.kind === 'meta') {
       metaText[slot.name] = slot;
       const ov = get(slot.key);
@@ -231,7 +296,7 @@ export function applyOverrides(html, page, overrides) {
       if (t.type === 'skip' && t.tag === 'script' && /application\/ld\+json/i.test(t.raw.slice(0, 200))) out[i] = syncJsonLd(out[i], jsonPairs);
     });
   }
-  return { html: out.join(''), matched, removed };
+  return { html: out.join(''), matched, removed, usedMedia };
 }
 
 /** Which edit keys could apply on this page (used to find edits that no longer match anything). */

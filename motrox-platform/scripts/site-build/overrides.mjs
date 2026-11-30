@@ -50,7 +50,30 @@ export function overrideProblem(key, ov) {
     if (Object.keys(v).length === 0) return 'an image edit must change something';
     return null;
   }
-  return 'this kind of edit is not supported yet';
+  if (kind === 'video') {
+    if (!onlyKeys(v, ['media']) || !(typeof v.media === 'string' && UUID.test(v.media))) return 'a video edit must name one library video';
+    return null;
+  }
+  return 'this kind of edit is not supported';
+}
+
+const FILE = /^[A-Za-z0-9._-]{1,80}$/;
+const MIMES = ['image/webp', 'image/jpeg', 'image/png', 'video/mp4', 'video/webm'];
+
+/** Checks the library entries a release carries. Returns a Map id -> entry, or throws. */
+export function parseMedia(raw) {
+  if (raw === undefined || raw === null) return new Map();
+  if (!isObj(raw)) throw new Error('The release has library files in a format this build does not understand.');
+  const map = new Map();
+  for (const [id, rec] of Object.entries(raw)) {
+    const ok = UUID.test(id) && isObj(rec) && (rec.kind === 'image' || rec.kind === 'video') && Array.isArray(rec.files) && rec.files.length >= 1 && rec.files.length <= 8
+      && rec.files.every((f) => isObj(f) && FILE.test(f.file ?? '') && !String(f.file).includes('..') && ['image', 'video', 'webm', 'poster'].includes(f.role)
+        && /^[0-9a-f]{64}$/.test(f.sha256 ?? '') && MIMES.includes(f.mime) && Number.isInteger(f.bytes) && f.bytes > 0
+        && (f.role !== 'image' || (Number.isInteger(f.w) && Number.isInteger(f.h))));
+    if (!ok) throw new Error(`A photo or video in the release (${id}) is not valid, so nothing was published.`);
+    map.set(id, rec);
+  }
+  return map;
 }
 
 /** Checks every edit in a release. Returns a Map, or throws listing the problems. */
