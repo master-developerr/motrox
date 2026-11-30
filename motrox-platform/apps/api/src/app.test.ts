@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CaptureRow, LeadRow } from '@motrox/shared';
-import { createApp, type Deps, type LogEvent } from './app';
+import { createApp, pageUrl, type Deps, type LogEvent } from './app';
+import type { MetaLeadEvent } from './meta';
 
 const ORIGIN = 'https://motrox.vercel.app';
 const KEY = '6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10';
@@ -391,5 +392,101 @@ describe('the lead inbox (database down, private bucket up)', () => {
     const { app } = setup({ createLead: down, inbox: { save } });
     expect((await post(app, body({ 'bot-field': 'x' }))).status).toBe(201);
     expect(save).not.toHaveBeenCalled();
+  });
+});
+
+describe('Meta Conversions API from an enquiry', () => {
+  const lead = vi.fn(async (_e: MetaLeadEvent) => 'sent');
+  const withMeta = (over: Partial<Deps> = {}) => {
+    lead.mockClear();
+    return setup({ meta: { lead }, ...over });
+  };
+  const bodyWith = (over: Record<string, unknown> = {}) => body({ email: 'sara@example.com', car: 'BMW X5', service: 'Brake service', page: 'offer/index.html', fbp: 'fb.1.1700000000000.1234567890', fbc: 'fb.1.1700000000000.AbCdEf1234567890', ...over });
+  const send = (app: ReturnType<typeof createApp>, b: string) => post(app, b, { 'CF-Connecting-IP': '203.0.113.9', 'User-Agent': 'TestBrowser/1.0' });
+
+  it('a new enquiry sends a Lead whose event id is the enquiry reference, with the browser details and the page it came from', async () => {
+    const { app } = withMeta();
+    expect((await send(app, bodyWith())).status).toBe(201);
+    expect(lead).toHaveBeenCalledOnce();
+    expect(lead.mock.calls[0]![0]).toMatchObject({
+      eventId: 'MX-6F1C2F3A', name: 'John Smith', phone: '+971501234567', email: 'sara@example.com', service: 'Brake service', ip: '203.0.113.9', userAgent: 'TestBrowser/1.0',
+      fbp: 'fb.1.1700000000000.1234567890', fbc: 'fb.1.1700000000000.AbCdEf1234567890', sourceUrl: 'https://motrox.vercel.app/offer/',
+    });
+    expect(Math.abs(lead.mock.calls[0]![0].eventTime - Date.now() / 1000)).toBeLessThan(5);
+  });
+
+  it('a repeat of the same enquiry never sends again (the database says it already has it)', async () => {
+    const { app } = withMeta();
+    await send(app, bodyWith());
+    const res = await send(app, bodyWith());
+    expect(res.status).toBe(200);
+    expect(lead).toHaveBeenCalledOnce();
+  });
+
+  it('a visitor who said no to advertising measurement is not sent', async () => {
+    const { app } = withMeta();
+    expect((await send(app, bodyWith({ ads_denied: true }))).status).toBe(201);
+    expect(lead).not.toHaveBeenCalled();
+  });
+
+  it('malformed browser ids are dropped, and everything else still works', async () => {
+    const { app } = withMeta();
+    expect((await send(app, bodyWith({ fbp: 'hacked<script>', fbc: 'nope' }))).status).toBe(201);
+    expect(lead.mock.calls[0]![0].fbp).toBeUndefined();
+    expect(lead.mock.calls[0]![0].fbc).toBeUndefined();
+  });
+
+  it('a Meta failure or hang never changes the answer to the browser', async () => {
+    const bad = setup({ meta: { lead: async () => { throw new Error('graph down'); } } });
+    expect((await send(bad.app, bodyWith())).status).toBe(201);
+    const hang = setup({ meta: { lead: () => new Promise(() => {}) } });
+    const t = Date.now();
+    expect((await send(hang.app, bodyWith())).status).toBe(201);
+    expect(Date.now() - t).toBeLessThan(1000);
+  });
+
+  it('with the database down, an enquiry saved to the inbox is still reported once (the replay never reports)', async () => {
+    const { app } = withMeta({ createLead: async () => { throw new Error('db'); }, inbox: { save: async () => {} } });
+    expect((await send(app, bodyWith())).status).toBe(202);
+    expect(lead).toHaveBeenCalledOnce();
+    expect(lead.mock.calls[0]![0].eventId).toBe('MX-6F1C2F3A');
+  });
+
+  it('nothing is sent when the database is down and the inbox fails too (503: nothing was saved)', async () => {
+    const { app } = withMeta({ createLead: async () => { throw new Error('db'); }, inbox: { save: async () => { throw new Error('r2'); } } });
+    expect((await send(app, bodyWith())).status).toBe(503);
+    expect(lead).not.toHaveBeenCalled();
+  });
+
+  it('a honeypot or an invalid enquiry is never sent', async () => {
+    const { app } = withMeta();
+    await send(app, bodyWith({ 'bot-field': 'x' }));
+    await send(app, JSON.stringify({ name: 'x', idempotency_key: KEY }));
+    expect(lead).not.toHaveBeenCalled();
+  });
+
+  it('without Meta configured the enquiry works exactly as before', async () => {
+    const { app } = setup();
+    expect((await send(app, bodyWith())).status).toBe(201);
+  });
+
+  it('the log never holds the customer, the browser ids or the page', async () => {
+    const { app, logs } = withMeta();
+    await send(app, bodyWith());
+    const text = JSON.stringify(logs);
+    for (const bad of ['John', 'sara@', '501234567', 'fb.1.', 'offer']) expect(text, bad).not.toContain(bad);
+  });
+});
+
+describe('pageUrl', () => {
+  it('turns the form\'s page into the address it was sent from, and falls back to the site root for anything odd', () => {
+    const o = 'https://motrox.vercel.app';
+    expect(pageUrl(o, 'index.html')).toBe(`${o}/`);
+    expect(pageUrl(o, 'offer/index.html')).toBe(`${o}/offer/`);
+    expect(pageUrl(o, 'contact.html')).toBe(`${o}/contact.html`);
+    expect(pageUrl(o, 'services/brake-service.html')).toBe(`${o}/services/brake-service.html`);
+    expect(pageUrl(o, undefined)).toBe(`${o}/`);
+    expect(pageUrl(o, '../../etc/passwd')).toBe(`${o}/`);
+    expect(pageUrl(o, 'a b?x=<script>')).toBe(`${o}/`);
   });
 });

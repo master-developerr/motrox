@@ -38,6 +38,7 @@ binding = "CF_VERSION_METADATA"
 # Secrets (set with `wrangler secret put`, never in this file):
 #   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY, HEALTHCHECK_KEEPALIVE_URL
 #   VERCEL_DEPLOY_HOOK_URL  starts the website build when an owner publishes (Phase 13; docs/content.md)
+#   META_CAPI_TOKEN         Meta Conversions API access token (optional: without it only the browser pixel reports; see docs/tracking.md)
 #   CONTENT_BUILD_TOKEN     lets the website build report back (the same value is set on the website's Vercel project)
 #   SUPABASE_PUBLISHABLE_KEY  the public key (sb_publishable_...): used only to ask, as the signed-in person, whether they may upload
 

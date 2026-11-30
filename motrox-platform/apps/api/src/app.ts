@@ -11,6 +11,7 @@ import {
 } from '@motrox/shared';
 import { registerContentRoutes, type ContentDeps } from './content';
 import { registerMediaRoutes, type MediaDeps } from './media';
+import type { MetaLeadEvent } from './meta';
 import { Timeout, withTimeout } from './util';
 
 /** Everything the app needs from the outside world, so tests can replace it. */
@@ -28,6 +29,8 @@ export interface Deps extends ContentDeps {
   captureRateLimit(key: string): Promise<boolean>;
   /** The lead inbox (Phase 14): saves an enquiry the database could not take. Absent until the inbox bucket is connected. */
   inbox?: { save(row: LeadRow): Promise<void> };
+  /** Meta Conversions API (server-side Lead event). Absent until configured. Best effort: it never delays or changes an enquiry's answer. */
+  meta?: { lead(event: MetaLeadEvent): Promise<unknown> };
   /** Calls the database function record_capture(). Throws on database failure. */
   recordCapture(row: CaptureRow): Promise<{ inserted: boolean; limited: boolean }>;
   /** A real one-row database read. */
@@ -47,6 +50,12 @@ export interface LogEvent {
 
 const MAX_BODY_BYTES = 16 * 1024;
 const NO_STORE = { 'Cache-Control': 'no-store' };
+
+/** The address of the page an enquiry was sent from, for Meta's event source. Only a plain page path is used. */
+export function pageUrl(origin: string, page: string | undefined): string {
+  const p = (page ?? '').replace(/(^|\/)index\.html$/, '$1');
+  return /^[A-Za-z0-9._/-]{0,200}$/.test(p) && !p.includes('..') ? `${origin}/${p.replace(/^\//, '')}` : `${origin}/`;
+}
 
 export function createApp(deps: Deps) {
   const app = new Hono<{ Variables: { requestId: string; outcome: string; start: number } }>();
@@ -158,6 +167,33 @@ export function createApp(deps: Deps) {
 
     // 6 and 7. map and store
     const row = await toLeadRow(input, verification);
+
+    // The server-side copy for Meta's Conversions API, after the answer is on its way. The event id is the enquiry reference, the same one
+    // the browser pixel uses, so Meta counts the pair once. Skipped for a visitor who said no to advertising measurement.
+    const sendToMeta = (reference: string) => {
+      if (!deps.meta || input.ads_denied) return;
+      const sent = deps.meta
+        .lead({
+          eventId: reference,
+          eventTime: Math.floor(Date.now() / 1000),
+          sourceUrl: pageUrl(origin, input.page),
+          name: input.name,
+          phone: input.phone,
+          email: input.email,
+          service: input.service,
+          formVariant: input.form_variant,
+          ip,
+          userAgent: c.req.header('User-Agent') ?? undefined,
+          fbp: input.fbp,
+          fbc: input.fbc,
+        })
+        .catch(() => undefined);
+      try {
+        c.executionCtx.waitUntil(sent);
+      } catch {
+        /* no execution context (tests, local runs) */
+      }
+    };
     try {
       const res = await withTimeout(deps.createLead(row), deps.dbTimeoutMs ?? 5000);
       // Mark the matching live-capture entry as sent and keep the visitor's IP with it. Best effort: it can
@@ -171,6 +207,7 @@ export function createApp(deps: Deps) {
         await mark; // no execution context (tests, local runs)
       }
       if (res.inserted) {
+        sendToMeta(res.reference); /* only a new enquiry: a repeat of the same one never sends again */
         c.set('outcome', verification === 'verified' ? 'created' : 'created_unverified');
         return c.json({ ok: true, reference: res.reference, stored: 'database' }, 201, NO_STORE);
       }
@@ -186,6 +223,7 @@ export function createApp(deps: Deps) {
       if (deps.inbox) {
         try {
           await withTimeout(deps.inbox.save(row), deps.dbTimeoutMs ?? 5000);
+          sendToMeta(row.client_reference); /* the enquiry is real even though the database is down; the replay never sends to Meta */
           c.set('outcome', 'inbox_saved');
           return c.json({ ok: true, reference: row.client_reference, stored: 'inbox' }, 202, NO_STORE);
         } catch {
