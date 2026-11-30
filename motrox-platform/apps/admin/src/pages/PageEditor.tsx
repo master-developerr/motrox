@@ -125,7 +125,7 @@ function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
       <li className="rounded-xl border border-concrete bg-paper p-4 text-sm">
         <span className="text-xs uppercase tracking-wide text-gunmetal">{slot.label}</span>
         <p className="mt-1">{slot.text}</p>
-        <p className="mt-1 text-gunmetal">Changed under <Link to="/content/site" className="font-medium text-red hover:underline">Site details</Link>, so it stays the same on every page.</p>
+        <p className="mt-1 text-gunmetal">{slot.managed === 'gallery' ? <>Changed under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</> : <>Changed under <Link to="/content/site" className="font-medium text-red hover:underline">Site details</Link>, so it stays the same on every page.</>}</p>
       </li>
     );
   }
@@ -147,6 +147,20 @@ function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
 const uploadedImageUrl = (m: UploadedMedia) => { const f = largestImage(m); return f ? mediaUrl(m.id, f.file) : ''; };
 
 function ImageCard({ slot, store, uploaded }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia> }) {
+  if (slot.managed === 'gallery') return <ManagedImage slot={slot} />;
+  return <EditableImageCard slot={slot} store={store} uploaded={uploaded} />;
+}
+
+function ManagedImage({ slot }: { slot: ImageSlot }) {
+  return (
+    <li className="flex items-center gap-4 rounded-xl border border-concrete bg-paper p-3 text-sm">
+      <img src={siteUrl(slot.src)} alt={slot.alt} loading="lazy" className="h-16 w-16 rounded-lg bg-concrete object-cover" />
+      <p className="text-gunmetal">{fileName(slot.src)} is part of the gallery. Change it under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</p>
+    </li>
+  );
+}
+
+function EditableImageCard({ slot, store, uploaded }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia> }) {
   const view = effectiveImage(slot, store.edits);
   const [picked, setPicked] = useState<Pick | null>(null);
   const [alt, setAlt] = useState(view.alt);

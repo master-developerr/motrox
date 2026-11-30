@@ -7,6 +7,7 @@ import { accessControlProvider, authProvider } from './providers/auth';
 import { Activity } from './pages/Activity';
 import { Content } from './pages/Content';
 import { Dashboard } from './pages/Dashboard';
+import { Gallery } from './pages/Gallery';
 import { Integrations } from './pages/Integrations';
 import { IntegrationsGuide } from './pages/IntegrationsGuide';
 import { LeadDetail } from './pages/LeadDetail';
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/content/pages" element={<Pages />} />
           <Route path="/content/pages/*" element={<PageEditor />} />
           <Route path="/content/media" element={<Media />} />
+          <Route path="/content/gallery" element={<Gallery />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/guide" element={<IntegrationsGuide />} />

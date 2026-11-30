@@ -48,12 +48,12 @@ export function buildManifest(root) {
         const u = textUse.get(s.hash);
         texts.push({
           key: s.key, gkey: s.gkey, text: s.text, label: s.label, region: s.region,
-          pages: u.pages.size, places: u.total, ...(managedBySettings(s.rawText) ? { managed: true } : {}),
+          pages: u.pages.size, places: u.total, ...(s.gallery ? { managed: 'gallery' } : managedBySettings(s.rawText) ? { managed: 'settings' } : {}),
         });
       } else if (s.kind === 'image') {
         images.push({
           key: s.key, gkey: s.gkey, src: s.srcRoot, srcset: s.srcset, hasSizes: s.hasSizes, alt: s.alt,
-          width: s.width, height: s.height, region: s.region, places: fileUse.get(s.srcRoot),
+          width: s.width, height: s.height, region: s.region, places: fileUse.get(s.srcRoot), ...(s.gallery ? { managed: 'gallery' } : {}),
         });
         if (!uses.has(s.srcRoot)) uses.set(s.srcRoot, []);
         uses.get(s.srcRoot).push({ page, key: s.key });
