@@ -1085,6 +1085,13 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
  .bk-copy{display:none}
 }
 @media (prefers-reduced-motion:reduce){.bkc,.bkc svg,.bkq-dots i{transition:none}}
+.bkq-contact{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bkq-contact .bk-in{margin-top:0}
+.bkq-contact .bkq-fine{grid-column:1/-1}
+.bkq-contact+.bkp{margin-top:14px}
+@media (max-width:900px){.bkq-contact{grid-template-columns:1fr}}
+.bkq-fine{margin:0 2px;font-size:13px;line-height:18px;color:rgba(255,255,255,.6)}
+.bkq-fine a{color:#fff;text-decoration:underline;text-underline-offset:3px}
 </style><style>/* v37 workshop photos */
 #workshop .frame .art{background:#0e0e0f}
 #workshop .frame .art::after{display:none}
@@ -1479,9 +1486,16 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
           </section>
           <section class="bkq-pane" data-step="3" aria-labelledby="bkq3" hidden>
             <h3 id="bkq3" tabindex="-1"><mx-t data-k="p:offer/index.html:t:b6f4d1d5d7:0">Your message is ready.</mx-t></h3><p class="bkq-sub"><mx-t data-k="p:offer/index.html:t:55d11d482f:0">Check it, then send it on WhatsApp.</mx-t></p>
-            <div class="bkp" aria-live="polite">
-              <div class="bkp-h"><span class="bkp-av"><svg aria-hidden="true"><use href="#i-wa"/></svg></span><span><b><mx-t data-k="p:offer/index.html:t:d82ea444b8:0">Motrox Automotive</mx-t></b><small><mx-t data-k="p:offer/index.html:t:b5722a8576:1">+971 58 588 2654</mx-t></small></span></div>
-              <div class="bkp-bub" id="bkMsg"></div>
+            <div class="bkq-scroll">
+              <div class="bkq-contact">
+                <input class="bk-in" id="bkName" name="name" type="text" autocomplete="name" maxlength="80" placeholder="Your name (optional)" aria-label="Your name, optional">
+                <input class="bk-in" id="bkPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Phone number (optional)" aria-label="Phone number, optional">
+                <p class="bkq-fine"><mx-t data-k="p:offer/index.html:t:5b1d07f3e9:0">Optional. We keep your answers and number only to follow up on this request. </mx-t><a href="../privacy.html"><mx-t data-k="p:offer/index.html:t:7ceacdcaab:0">Privacy policy</mx-t></a></p>
+              </div>
+              <div class="bkp" aria-live="polite">
+                <div class="bkp-h"><span class="bkp-av"><svg aria-hidden="true"><use href="#i-wa"/></svg></span><span><b><mx-t data-k="p:offer/index.html:t:d82ea444b8:0">Motrox Automotive</mx-t></b><small><mx-t data-k="p:offer/index.html:t:b5722a8576:1">+971 58 588 2654</mx-t></small></span></div>
+                <div class="bkp-bub" id="bkMsg"></div>
+              </div>
             </div>
           </section>
         </div>
@@ -1579,6 +1593,7 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
   <a class="ab-wa" href="https://wa.me/971585882654?text=Hi%20Motrox%2C%20I%27d%20like%20to%20book%20a%20service." target="_blank" rel="noopener"><span class="ab-ico"><svg aria-hidden="true"><use href="#i-wa"/></svg></span><span class="ab-txt"><b><mx-t data-k="p:offer/index.html:t:a0495dc5ea:2">Book on WhatsApp</mx-t></b><small><mx-t data-k="p:offer/index.html:t:9f9732f1e0:0">Get a clear quote first</mx-t></small></span></a>
   <a class="ab-call" href="tel:+97144918009" aria-label="Call Motrox"><svg aria-hidden="true"><use href="#i-phone"/></svg><span><mx-t data-k="p:offer/index.html:t:291a0a58df:1">Call</mx-t></span></a>
 </nav>
+
 
 
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSearchOr, buildSourceOr, cleanTerm, dubaiRange, fmtDubai, whatsappNumber, buildCaptureSearchOr, timeAgo } from './format';
+import { buildSearchOr, buildSourceOr, cleanTerm, dubaiRange, fmtDubai, whatsappNumber, buildCaptureSearchOr, timeAgo, isOfferPage } from './format';
 
 describe('search', () => {
   it('searches name, email and reference for a plain word', () => {
@@ -107,5 +107,15 @@ describe('buildCaptureSearchOr', () => {
   it('is empty for blank input and strips characters that could break the filter', () => {
     expect(buildCaptureSearchOr('   ')).toBeNull();
     expect(buildCaptureSearchOr('a),status.eq.sent,(b')).not.toMatch(/[()]/);
+  });
+});
+
+describe('isOfferPage', () => {
+  it('recognises enquiries from the offer page quiz, and nothing else', () => {
+    expect(isOfferPage('offer/index.html')).toBe(true);
+    expect(isOfferPage('/offer/')).toBe(true);
+    expect(isOfferPage('index.html')).toBe(false);
+    expect(isOfferPage('services/offer-x.html')).toBe(false);
+    expect(isOfferPage(null)).toBe(false);
   });
 });

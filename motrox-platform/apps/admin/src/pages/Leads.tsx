@@ -9,7 +9,7 @@ import { Card, CardContent } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Badge, Select } from '../components/ui/select';
-import { PAGE_SIZE, STATUSES, STATUS_LABEL, buildSearchOr, buildSourceOr, dubaiRange, fmtDubai, type LeadStatus } from '../lib/format';
+import { PAGE_SIZE, STATUSES, STATUS_LABEL, buildSearchOr, buildSourceOr, dubaiRange, fmtDubai, isOfferPage, type LeadStatus } from '../lib/format';
 import { supabase } from '../lib/supabase';
 import { useLiveRefresh } from '../lib/useLiveRefresh';
 
@@ -25,10 +25,11 @@ export interface LeadRow {
   possible_duplicate: boolean;
   utm_campaign: string | null;
   utm_source: string | null;
+  source_page?: string | null;
   created_at: string;
 }
 
-const COLUMNS = 'id, client_reference, name, phone, vehicle, service_requested, status, verification, possible_duplicate, utm_campaign, utm_source, created_at';
+const COLUMNS = 'id, client_reference, name, phone, vehicle, service_requested, status, verification, possible_duplicate, utm_campaign, utm_source, source_page, created_at';
 
 function useDebounced(value: string, ms = 350): string {
   const [v, setV] = useState(value);
@@ -218,6 +219,7 @@ function LeadsContent({ owner }: { owner: boolean }) {
                     <td className="px-3 py-3">
                       <Link to={`/leads/${r.id}`} className="font-medium text-carbon underline-offset-2 hover:text-red hover:underline">{r.name}</Link>
                       <div className="mt-1 flex gap-1">
+                        {isOfferPage(r.source_page) ? <Badge className="bg-carbon text-white normal-case">Offer page</Badge> : null}
                         {r.verification === 'unverified' ? <Badge className="bg-paper text-gunmetal normal-case">Unverified</Badge> : null}
                         {r.possible_duplicate ? <Badge className="bg-amber-100 text-amber-900 normal-case">Possible duplicate</Badge> : null}
                       </div>

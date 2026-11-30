@@ -80,7 +80,7 @@ Vercel                                -> publishes the new site; if the build fa
 
 ## The offer page
 
-The offer page's source has no `<body>` tag (the browser adds one), which an earlier version of the editor did not account for: **nothing on the offer page was listed until this was fixed (Nov 30)**. Its text is now editable like any other page. Its **photos are embedded in the page itself** (as data, not as files), so they cannot be swapped from the admin; changing one means changing the page file.
+The offer page's source has no `<body>` tag (the browser adds one), which an earlier version of the editor did not account for: **nothing on the offer page was listed until this was fixed (Nov 30)**. Its text is now editable like any other page. The page's booking quiz (service, car, day and time, then WhatsApp) also reports to the admin: the last step has an optional name and phone number. With a number, a half-finished quiz appears under **Unfinished entries** and pressing "Send on WhatsApp" creates a normal enquiry marked **Offer page**; without a number nothing is saved. The script is `assets/js/offer.js`; WhatsApp still opens exactly as before. Its **photos are embedded in the page itself** (as data, not as files), so they cannot be swapped from the admin; changing one means changing the page file.
 
 ## The SEO check (runs on every build)
 

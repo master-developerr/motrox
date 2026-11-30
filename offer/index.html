@@ -1085,6 +1085,13 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
  .bk-copy{display:none}
 }
 @media (prefers-reduced-motion:reduce){.bkc,.bkc svg,.bkq-dots i{transition:none}}
+.bkq-contact{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bkq-contact .bk-in{margin-top:0}
+.bkq-contact .bkq-fine{grid-column:1/-1}
+.bkq-contact+.bkp{margin-top:14px}
+@media (max-width:900px){.bkq-contact{grid-template-columns:1fr}}
+.bkq-fine{margin:0 2px;font-size:13px;line-height:18px;color:rgba(255,255,255,.6)}
+.bkq-fine a{color:#fff;text-decoration:underline;text-underline-offset:3px}
 </style><style>/* v37 workshop photos */
 #workshop .frame .art{background:#0e0e0f}
 #workshop .frame .art::after{display:none}
@@ -1484,9 +1491,16 @@ setTimeout(open,3000);})();</script>
           </section>
           <section class="bkq-pane" data-step="3" aria-labelledby="bkq3" hidden>
             <h3 id="bkq3" tabindex="-1">Your message is ready.</h3><p class="bkq-sub">Check it, then send it on WhatsApp.</p>
-            <div class="bkp" aria-live="polite">
-              <div class="bkp-h"><span class="bkp-av"><svg aria-hidden="true"><use href="#i-wa"/></svg></span><span><b>Motrox Automotive</b><small>+971 58 588 2654</small></span></div>
-              <div class="bkp-bub" id="bkMsg"></div>
+            <div class="bkq-scroll">
+              <div class="bkq-contact">
+                <input class="bk-in" id="bkName" name="name" type="text" autocomplete="name" maxlength="80" placeholder="Your name (optional)" aria-label="Your name, optional">
+                <input class="bk-in" id="bkPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Phone number (optional)" aria-label="Phone number, optional">
+                <p class="bkq-fine">Optional. We keep your answers and number only to follow up on this request. <a href="../privacy.html">Privacy policy</a></p>
+              </div>
+              <div class="bkp" aria-live="polite">
+                <div class="bkp-h"><span class="bkp-av"><svg aria-hidden="true"><use href="#i-wa"/></svg></span><span><b>Motrox Automotive</b><small>+971 58 588 2654</small></span></div>
+                <div class="bkp-bub" id="bkMsg"></div>
+              </div>
             </div>
           </section>
         </div>
@@ -2145,3 +2159,4 @@ if(G&&window.ScrollTrigger&&!R){
 
 <script src="../assets/js/config.js" defer></script>
 <script src="../assets/js/tracking.js" defer></script>
+<script src="../assets/js/offer.js" defer></script>
