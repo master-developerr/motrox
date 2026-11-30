@@ -117,7 +117,7 @@ function ContentScreen({ me }: { me: Identity }) {
               {hasChanges ? 'There are saved changes that are not published yet.' : 'There are no unpublished changes.'}
             </p>
             <ul className="space-y-1 font-medium">
-              <li><Link to="/content/pages" className="text-red hover:underline">Pages: change photos, descriptions, text, titles →</Link></li>
+              <li><Link to="/content/pages" className="text-red hover:underline">Pages: click any text or photo on the page to change it →</Link></li>
               <li><Link to="/content/shared" className="text-red hover:underline">Shared sections: menu, footer, enquiry form and logo, changed once for every page →</Link></li>
               <li><Link to="/content/media" className="text-red hover:underline">Photo library: every photo on the website, and uploads →</Link></li>
               <li><Link to="/content/gallery" className="text-red hover:underline">Gallery: add, caption, reorder and hide photos →</Link></li>

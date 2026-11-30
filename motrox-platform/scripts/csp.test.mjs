@@ -23,6 +23,15 @@ describe('admin Content-Security-Policy', () => {
     expect(img.filter((s) => s === '*' || s === 'https:' || s === 'http:')).toEqual([]);
   });
 
+  it('lets the page preview use the website\'s own styles and fonts, and only those', () => {
+    const part = (name) => csp.split(';').map((s) => s.trim()).find((s) => s.startsWith(name)).split(/\s+/).slice(1);
+    for (const name of ['style-src', 'font-src']) {
+      expect(part(name)).toEqual(expect.arrayContaining(["'self'", 'https://motrox.vercel.app', 'https://www.motroxauto.ae']));
+      expect(part(name).filter((s) => s === '*' || s === 'https:' || s === 'http:')).toEqual([]);
+    }
+    expect(part('script-src')).toEqual(["'self'"]); // the preview never runs the website's scripts
+  });
+
   it('does not open connections to anywhere else', () => {
     const allowed = connectSrc.filter((s) => s !== "'self'" && !/\.supabase\.co$/.test(s));
     // the only other place the admin talks to is its own Worker (photo and video uploads)

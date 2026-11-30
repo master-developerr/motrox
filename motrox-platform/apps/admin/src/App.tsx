@@ -17,6 +17,7 @@ import { Media } from './pages/Media';
 import { PageEditor } from './pages/PageEditor';
 import { Pages } from './pages/Pages';
 import { Shared } from './pages/Shared';
+import { VisualEditor } from './pages/VisualEditor';
 import { Leads } from './pages/Leads';
 import { Login } from './pages/Login';
 import { MfaChallenge } from './pages/MfaChallenge';
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/content/site" element={<SiteSettings />} />
           <Route path="/content/pages" element={<Pages />} />
           <Route path="/content/pages/*" element={<PageEditor />} />
+          <Route path="/content/edit/*" element={<VisualEditor />} />
           <Route path="/content/shared" element={<Shared />} />
           <Route path="/content/media" element={<Media />} />
           <Route path="/content/gallery" element={<Gallery />} />

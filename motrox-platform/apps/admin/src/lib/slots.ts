@@ -101,6 +101,8 @@ export type OverrideMap = Map<string, Override>;
 export const SITE_BASE = (import.meta.env.VITE_SITE_BASE ?? 'https://motrox.vercel.app').replace(/\/+$/, '');
 export const siteUrl = (path: string) => `${SITE_BASE}/${path.replace(/^\/+/, '')}`;
 export const manifestFileName = (page: string) => page.replace(/\//g, '__') + '.json';
+/** The visual editor's copy of a page (made by npm run slots) */
+export const previewFileName = (page: string) => page.replace(/\//g, '__');
 
 export type Scope = 'place' | 'everywhere';
 export type Source = 'place' | 'everywhere' | 'original';
