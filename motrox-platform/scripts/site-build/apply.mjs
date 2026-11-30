@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BASELINE, validateSettings, digitsOf, dashedOf } from './settings.mjs';
 import { formatHours, schemaHours, pyJson } from './hours.mjs';
+import { applyGallery, parseGallery } from './gallery.mjs';
 import { parseMedia, parseOverrides } from './overrides.mjs';
 import { applyOverrides } from './slots.mjs';
 
@@ -127,10 +128,20 @@ export function applyRelease(dir, release) {
   const plan = buildPlan(release.snapshot.settings);
   const overrides = parseOverrides(release.snapshot.overrides);
   const media = parseMedia(release.snapshot.media);
+  const gallery = parseGallery(release.snapshot.gallery);
   const counts = {};
   const orphans = [];
   const usedMedia = new Set();
-  if (planIsEmpty(plan) && overrides.size === 0) return { changed: false, counts, orphans, usedMedia };
+  if (planIsEmpty(plan) && overrides.size === 0 && !gallery) return { changed: false, counts, orphans, usedMedia };
+
+  // 0. the gallery page's photo grid and filter buttons, generated from the gallery data
+  if (gallery) {
+    const file = path.join(dir, 'gallery.html');
+    const before = fs.readFileSync(file, 'utf8');
+    const res = applyGallery(before, gallery, media);
+    for (const id of res.usedMedia) usedMedia.add(id);
+    if (res.html !== before) fs.writeFileSync(file, res.html);
+  }
 
   // 1. staff edits to text, photos and titles (found by what the page says today)
   const removed = {};

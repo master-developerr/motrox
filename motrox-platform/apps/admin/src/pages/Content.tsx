@@ -118,7 +118,8 @@ function ContentScreen({ me }: { me: Identity }) {
             </p>
             <ul className="space-y-1 font-medium">
               <li><Link to="/content/pages" className="text-red hover:underline">Pages: change photos, descriptions, text, titles →</Link></li>
-              <li><Link to="/content/media" className="text-red hover:underline">Photo library: every photo on the website →</Link></li>
+              <li><Link to="/content/media" className="text-red hover:underline">Photo library: every photo on the website, and uploads →</Link></li>
+              <li><Link to="/content/gallery" className="text-red hover:underline">Gallery: add, caption, reorder and hide photos →</Link></li>
               <li><Link to="/content/site" className="text-red hover:underline">Site details: phone, WhatsApp, email, address, hours, company →</Link></li>
             </ul>
           </CardContent>

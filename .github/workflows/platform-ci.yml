@@ -126,3 +126,13 @@ jobs:
           else
             echo "::notice::Migration 014 is not applied to the database yet, so the media library tests were skipped."
           fi
+      - name: Gallery tests (skipped until migration 015 is applied)
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.gallery_items') is not null")" = "t" ]; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/gallery.sql
+          else
+            echo "::notice::Migration 015 is not applied to the database yet, so the gallery tests were skipped."
+          fi

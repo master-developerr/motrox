@@ -11,8 +11,8 @@ export interface TextSlot {
   /** on how many pages this exact text appears */
   pages: number;
   places: number;
-  /** a phone number, email or address: changed under Site details, not here */
-  managed?: boolean;
+  /** changed somewhere else: phone numbers, email and address under Site details; the photo grid under Gallery */
+  managed?: 'settings' | 'gallery';
 }
 export interface SrcsetEntry { src: string; w: number }
 export interface ImageSlot {
@@ -27,6 +27,8 @@ export interface ImageSlot {
   region: string;
   /** in how many places the photo file is used on the whole site */
   places: number;
+  /** the gallery's own photos are changed under Gallery */
+  managed?: 'gallery';
 }
 export interface VideoSlot {
   key: string;

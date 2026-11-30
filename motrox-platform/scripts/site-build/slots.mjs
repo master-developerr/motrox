@@ -67,7 +67,7 @@ export function scan(html, page) {
 
   tokens.forEach((t, i) => {
     if (t.type === 'open') {
-      stack.push({ tag: t.tag, idx: i });
+      stack.push({ tag: t.tag, idx: i, gal: /\sdata-gx-grid(\s|>|=)/.test(t.raw) || /class="filters"/.test(t.raw) });
       if (t.tag === 'body') inBody = true;
       if (t.tag === 'video' && inBody) video = { token: i, sources: [] };
     } else if (t.type === 'close') {
@@ -102,6 +102,7 @@ export function scan(html, page) {
           kind: 'image', key: `p:${page}:i:${h}:${n}`, gkey: `g:i:${h}`, token: i, hash: h, occ: n, region,
           src, srcRoot: rootOf(page, src), srcset: parseSrcset(getAttr(t.raw, 'srcset'), page), hasSizes: getAttr(t.raw, 'sizes') !== null,
           alt: getAttr(t.raw, 'alt') ?? '', width: Number(getAttr(t.raw, 'width')) || null, height: Number(getAttr(t.raw, 'height')) || null,
+          gallery: stack.some((s) => s.gal),
         });
       } else if (t.tag === 'meta') {
         for (const [name, [attrName, attrValue]] of Object.entries(META_NAMES)) {
@@ -127,7 +128,7 @@ export function scan(html, page) {
       const region = REGIONS[names.find((tag) => REGIONS[tag])] ?? 'Page';
       slots.push({
         kind: 'text', key: `p:${page}:t:${h}:${n}`, gkey: `g:t:${h}`, token: i, parent: parent.idx, hash: h, occ: n,
-        text, rawText: t.raw, label, region,
+        text, rawText: t.raw, label, region, gallery: stack.some((s) => s.gal),
       });
     }
   });
