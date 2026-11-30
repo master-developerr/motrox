@@ -124,7 +124,9 @@ select public.t_check('...the recent ones are untouched',
   exists (select 1 from public.leads where client_reference = 'MX-AAAA0002') and exists (select 1 from public.lead_captures where key_hash = 'ret-test-cap-2')
   and exists (select 1 from public.outbox_events where payload ->> 'marker' = 'ret-new'));
 select public.t_check('...and the run says it removed them', (select not dry_run and note = 'Removed' from public.retention_runs order by id desc limit 1));
+set local role anon;
 select public.t_check('a service-role call is the only way to run it', public.t_denied($$select * from public.retention_run()$$));
+reset role;
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal2"}', true);
 select public.t_check('not even an owner can run the removal by hand', public.t_denied($$select * from public.retention_run()$$));

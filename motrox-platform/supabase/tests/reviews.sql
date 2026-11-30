@@ -82,7 +82,7 @@ select public.t_check('a bad review is refused: name, text, stars, source, marku
   and public.t_denied($$insert into public.reviews (author, body, source) values ('A', 'x', 'Yelp')$$)
   and public.t_denied($$insert into public.reviews (author, car, body) values ('A', 'a"b', 'x')$$)
   and public.t_denied($$insert into public.reviews (author, body, photo_alt) values ('A', 'x', '<i>')$$));
-select public.t_check('the customer\'s own quotes are fine in the text', public.t_rows($$insert into public.reviews (author, body) values ('Lina', 'They said "no problem" and it was.')$$) = 1);
+select public.t_check('the customers own quotes are fine in the text', public.t_rows($$insert into public.reviews (author, body) values ('Lina', 'They said "no problem" and it was.')$$) = 1);
 select public.t_check('a photo must be an uploaded photo, not a video or something that does not exist',
   public.t_error($$insert into public.reviews (author, body, photo_media) values ('A', 'x', '22222222-2222-2222-2222-222222222222')$$) = 'not_a_photo'
   and public.t_denied($$insert into public.reviews (author, body, photo_media) values ('A', 'x', '99999999-9999-9999-9999-999999999999')$$));
@@ -141,7 +141,7 @@ select public.t_check('...every review, its photo, the switches and the rating',
       and (snapshot -> 'reviews' -> 'items' -> 2 ->> 'genuine')::boolean and not (snapshot -> 'reviews' -> 'items' -> 0 ->> 'genuine')::boolean
       and (snapshot -> 'reviews' -> 'settings' ->> 'google_rating')::numeric = 4.9 and (snapshot -> 'reviews' -> 'settings' ->> 'google_review_count')::integer = 212
    from public.content_releases where version = 2));
-select public.t_check('...the review photo is in the release\'s library entries, because that review will be shown',
+select public.t_check('...the review photo is in the library entries of the release, because that review will be shown',
   (select snapshot -> 'media' ? '11111111-1111-1111-1111-111111111111' from public.content_releases where version = 2));
 select public.t_check('the owner changes the reviews after publishing', public.t_rows($$delete from public.reviews where author = 'Omar'$$) = 1);
 select public.t_check('...and restores release 2', (select out_version = 3 from public.restore_release(2)));
