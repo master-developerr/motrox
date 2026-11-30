@@ -26,6 +26,8 @@ export interface Deps extends ContentDeps {
   rateLimit(key: string): Promise<boolean>;
   /** Separate, roomier limit for live-capture updates (a person typing sends several). true = allowed. */
   captureRateLimit(key: string): Promise<boolean>;
+  /** The lead inbox (Phase 14): saves an enquiry the database could not take. Absent until the inbox bucket is connected. */
+  inbox?: { save(row: LeadRow): Promise<void> };
   /** Calls the database function record_capture(). Throws on database failure. */
   recordCapture(row: CaptureRow): Promise<{ inserted: boolean; limited: boolean }>;
   /** A real one-row database read. */
@@ -179,6 +181,17 @@ export function createApp(deps: Deps) {
         NO_STORE,
       );
     } catch (e) {
+      // The database could not take it. If the private inbox can, keep the enquiry there (it is replayed when the
+      // database is back) and say so honestly: 202 "accepted", stored in the inbox, not in the database.
+      if (deps.inbox) {
+        try {
+          await withTimeout(deps.inbox.save(row), deps.dbTimeoutMs ?? 5000);
+          c.set('outcome', 'inbox_saved');
+          return c.json({ ok: true, reference: row.client_reference, stored: 'inbox' }, 202, NO_STORE);
+        } catch {
+          // the inbox failed too: fall through to the honest failure
+        }
+      }
       // honest failure: never claim it was saved
       return fail(c, 503, e instanceof Timeout ? 'db_timeout' : 'db_error', {
         message: 'temporarily_unavailable',

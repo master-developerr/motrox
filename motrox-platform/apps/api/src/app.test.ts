@@ -344,3 +344,52 @@ describe('a sent enquiry also marks its live-capture entry as submitted', () => 
     expect((await post(slow.app, body())).status).toBe(201);
   });
 });
+
+describe('the lead inbox (database down, private bucket up)', () => {
+  const down = async (): Promise<{ reference: string; inserted: boolean }> => { throw new Error('boom: secret details'); };
+
+  it('saves the enquiry to the inbox and answers 202, honestly saying it is not in the database yet', async () => {
+    const saved: LeadRow[] = [];
+    const { app, logs } = setup({ createLead: down, inbox: { save: async (row) => { saved.push(row); } } });
+    const res = await post(app, body({ car: 'BMW X5' }));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ ok: true, reference: 'MX-6F1C2F3A', stored: 'inbox' });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ client_reference: 'MX-6F1C2F3A', vehicle: 'BMW X5', verification: 'verified' });
+    expect(logs.at(-1)).toMatchObject({ status: 202, outcome: 'inbox_saved' });
+    expect(JSON.stringify(logs)).not.toContain('John');
+  });
+
+  it('also works when the database times out', async () => {
+    const { app } = setup({ createLead: () => new Promise(() => {}), inbox: { save: async () => {} } });
+    expect((await post(app, body())).status).toBe(202);
+  });
+
+  it('answers 503 when the inbox fails too, and never claims it was saved', async () => {
+    const { app } = setup({ createLead: down, inbox: { save: async () => { throw new Error('r2 down: details'); } } });
+    const res = await post(app, body());
+    expect(res.status).toBe(503);
+    const text = await res.text();
+    expect(text).not.toContain('r2 down');
+    expect(JSON.parse(text)).toMatchObject({ ok: false, code: 'db_error' });
+  });
+
+  it('answers 503 when the inbox hangs', async () => {
+    const { app } = setup({ createLead: down, inbox: { save: () => new Promise(() => {}) } });
+    expect((await post(app, body())).status).toBe(503);
+  });
+
+  it('does not touch the inbox when the database works', async () => {
+    const save = vi.fn(async () => {});
+    const { app } = setup({ inbox: { save } });
+    expect((await post(app, body())).status).toBe(201);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('a honeypot never reaches the inbox', async () => {
+    const save = vi.fn(async () => {});
+    const { app } = setup({ createLead: down, inbox: { save } });
+    expect((await post(app, body({ 'bot-field': 'x' }))).status).toBe(201);
+    expect(save).not.toHaveBeenCalled();
+  });
+});
