@@ -1,5 +1,6 @@
 // Photos and videos staff upload (Phase 13). The browser prepares the photo sizes itself (so there is no server
 // cost) and sends them to the Worker, which checks every file again, stores it in a private bucket and serves it.
+import { forget, memo, MEMO_TTL_MS } from './memo';
 import { supabase } from './supabase';
 import type { UploadedFile, UploadedMedia } from './slots';
 
@@ -27,7 +28,12 @@ export function previewUrl(m: UploadedMedia): string | null {
 }
 export const videoFile = (m: UploadedMedia): UploadedFile | undefined => m.files.find((f) => f.role === 'video');
 
+/** The photo library, remembered for a few seconds and forgotten whenever a file is added or removed. Each caller gets its own list. */
 export async function loadUploaded(): Promise<UploadedMedia[]> {
+  return [...(await memo('uploads', MEMO_TTL_MS, fetchUploaded))];
+}
+
+async function fetchUploaded(): Promise<UploadedMedia[]> {
   const { data, error } = await supabase
     .from('media')
     .select('id, kind, name, alt, width, height, files, bytes, created_at, archived_at')
@@ -40,6 +46,7 @@ export async function loadUploaded(): Promise<UploadedMedia[]> {
 
 export async function archiveMedia(id: string): Promise<void> {
   const { error } = await supabase.rpc('archive_media', { p_id: id });
+  forget('uploads');
   if (error) throw new Error(/media_in_use/.test(error.message) ? 'This file is used by a saved edit. Reset that edit first.' : 'Could not remove it. Try again.');
 }
 
@@ -152,5 +159,6 @@ export async function uploadMedia(opts: { kind: 'image' | 'video'; name: string;
   }
   const body = (await res.json().catch(() => ({}))) as { ok?: boolean; code?: string; media?: Omit<UploadedMedia, 'created_at' | 'archived_at'> };
   if (!res.ok || !body.ok || !body.media) throw new Error(ERROR_TEXT[body.code ?? ''] ?? 'The upload did not work. Try again.');
+  forget('uploads');
   return { ...body.media, created_at: new Date().toISOString(), archived_at: null };
 }

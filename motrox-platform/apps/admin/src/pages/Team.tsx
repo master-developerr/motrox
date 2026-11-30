@@ -35,11 +35,12 @@ function TeamContent({ me }: { me: Identity }) {
     const { data, error: loadError } = await supabase
       .from('staff')
       .select('user_id, full_name, role, is_active')
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .limit(200);
     if (loadError) return setError('Could not load the team. Reload the page.');
     setStaff((data ?? []) as StaffRow[]);
     if (isOwner) {
-      const { data: inv } = await supabase.from('staff_invites').select('email, role, created_at').order('created_at', { ascending: false });
+      const { data: inv } = await supabase.from('staff_invites').select('email, role, created_at').order('created_at', { ascending: false }).limit(200);
       setInvites((inv ?? []) as InviteRow[]);
     }
   }, [isOwner]);
