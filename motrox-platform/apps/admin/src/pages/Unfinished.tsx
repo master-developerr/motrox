@@ -35,7 +35,7 @@ interface CaptureRow {
 const COLUMNS =
   'id, client_reference, name, phone, email, vehicle, service_requested, ip_address, country, utm_source, utm_campaign, source_page, status, lead_id, update_count, first_seen_at, last_seen_at';
 
-function UnfinishedContent() {
+function UnfinishedContent({ owner }: { owner: boolean }) {
   const [params, setParams] = useSearchParams();
   const show = params.get('show') === 'submitted' || params.get('show') === 'all' ? params.get('show')! : 'unfinished';
   const page = Math.max(1, Number(params.get('page')) || 1);
@@ -124,7 +124,7 @@ function UnfinishedContent() {
           What people typed into the website form, saved as they type, even if they never pressed send. Times are Dubai time.
         </p>
       </div>
-      <EnquiryTabs />
+      <EnquiryTabs owner={owner} exportType="unfinished" />
 
       <Card>
         <CardContent className="grid gap-4 p-5 sm:grid-cols-3">
@@ -234,5 +234,5 @@ function UnfinishedContent() {
 }
 
 export function Unfinished() {
-  return <Protected>{() => <UnfinishedContent />}</Protected>;
+  return <Protected>{(me) => <UnfinishedContent owner={me.role === 'owner'} />}</Protected>;
 }

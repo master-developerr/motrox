@@ -40,7 +40,7 @@ function useDebounced(value: string, ms = 350): string {
   return v;
 }
 
-function LeadsContent() {
+function LeadsContent({ owner }: { owner: boolean }) {
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(k) ?? '';
   const page = Math.max(1, Number(get('page')) || 1);
@@ -128,7 +128,7 @@ function LeadsContent() {
         <h1 className="text-3xl">Enquiries</h1>
         <p className="mt-1 text-gunmetal">Everything people sent through the website. Times are Dubai time.</p>
       </div>
-      <EnquiryTabs />
+      <EnquiryTabs owner={owner} exportType="enquiries" from={from || undefined} to={to || undefined} />
 
       <Card>
         <CardContent className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -251,5 +251,5 @@ function LeadsContent() {
 }
 
 export function Leads() {
-  return <Protected>{() => <LeadsContent />}</Protected>;
+  return <Protected>{(me) => <LeadsContent owner={me.role === 'owner'} />}</Protected>;
 }

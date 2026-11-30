@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router';
+import { Link, NavLink } from 'react-router';
 import { cn } from '../lib/utils';
 
 // Two views of the same idea: enquiries that were sent, and entries people started but did not send.
@@ -8,11 +8,22 @@ const tab = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-carbon text-white' : 'bg-white text-gunmetal hover:text-carbon',
   );
 
-export function EnquiryTabs() {
+/** `exportType` shows an "Export CSV" button for owners; `from` and `to` carry the screen's date filter into the export. */
+export function EnquiryTabs({ owner = false, exportType, from, to }: { owner?: boolean; exportType?: 'enquiries' | 'unfinished'; from?: string; to?: string }) {
+  const qs = new URLSearchParams({ type: exportType ?? 'enquiries' });
+  if (from) qs.set('from', from);
+  if (to) qs.set('to', to);
   return (
-    <nav className="flex flex-wrap gap-2" aria-label="Enquiry views">
-      <NavLink to="/leads" className={tab}>Sent enquiries</NavLink>
-      <NavLink to="/unfinished" className={tab}>Unfinished entries</NavLink>
-    </nav>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <nav className="flex flex-wrap gap-2" aria-label="Enquiry views">
+        <NavLink to="/leads" className={tab}>Sent enquiries</NavLink>
+        <NavLink to="/unfinished" className={tab}>Unfinished entries</NavLink>
+      </nav>
+      {owner && exportType ? (
+        <Link to={`/export?${qs.toString()}`} className="inline-flex items-center rounded-full border border-concrete bg-white px-4 py-2 text-sm font-medium hover:bg-paper">
+          Export CSV
+        </Link>
+      ) : null}
+    </div>
   );
 }
