@@ -8,8 +8,8 @@ import { Badge } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { largestImage, mediaUrl, videoFile } from '../lib/media';
 import {
-  defaultScope, effectiveImage, effectiveText, fileName, imageEditValue, shapeWarning, siteUrl, textProblem,
-  type ImageSlot, type OverrideKind, type OverrideMap, type Pick, type Scope, type TextSlot, type UploadedMedia, type VideoSlot,
+  defaultScope, effectiveImage, effectiveMeta, effectiveText, fileName, imageEditValue, seoHint, shapeWarning, siteUrl, textProblem,
+  type ImageSlot, type MetaName, type MetaSlot, type OverrideKind, type OverrideMap, type Pick, type Scope, type TextSlot, type UploadedMedia, type VideoSlot,
 } from '../lib/slots';
 
 // The edit cards used by the page editor and the Shared sections screen: one card per piece of text, photo or video.
@@ -46,13 +46,13 @@ export function ScopePick({ scope, setScope, places, noun }: { scope: Scope; set
   );
 }
 
-export function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
+export function TextCard({ slot, store, onDraft }: { slot: TextSlot; store: Store; onDraft?: (text: string | null) => void }) {
   const view = effectiveText(slot, store.edits);
   const [value, setValue] = useState(view.text);
   const [scope, setScope] = useState<Scope>(view.source === 'everywhere' ? 'everywhere' : view.source === 'place' ? 'place' : defaultScope(slot));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setValue(view.text), [view.text]);
+  useEffect(() => { setValue(view.text); onDraft?.(null); }, [view.text]); // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = value.trim() !== view.text;
 
   async function save() {
@@ -95,7 +95,7 @@ export function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
         {slot.pages > 1 ? <span className="normal-case">· on {slot.pages} pages</span> : null}
         {view.source !== 'original' ? EDITED : null}
       </div>
-      <Textarea aria-label={`${slot.label}: ${slot.text.slice(0, 40)}`} rows={Math.min(8, Math.max(2, Math.ceil(value.length / 80)))} className="min-h-0" value={value} onChange={(e) => setValue(e.target.value)} />
+      <Textarea aria-label={`${slot.label}: ${slot.text.slice(0, 40)}`} rows={Math.min(8, Math.max(2, Math.ceil(value.length / 80)))} className="min-h-0" value={value} onChange={(e) => { setValue(e.target.value); onDraft?.(e.target.value); }} />
       <ScopePick scope={scope} setScope={setScope} places={slot.places} noun="text" />
       {view.source !== 'original' ? <p className="text-sm text-gunmetal">Original: {slot.text}</p> : null}
       <Buttons dirty={dirty} busy={busy} edited={view.source !== 'original'} onSave={save} onReset={reset} error={error} />
@@ -105,9 +105,9 @@ export function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
 
 export const uploadedImageUrl = (m: UploadedMedia) => { const f = largestImage(m); return f ? mediaUrl(m.id, f.file) : ''; };
 
-export function ImageCard({ slot, store, uploaded, everywhere, pages }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia>; everywhere?: boolean; pages?: number }) {
+export function ImageCard({ slot, store, uploaded, everywhere, pages, compact }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia>; everywhere?: boolean; pages?: number; compact?: boolean }) {
   if (slot.managed) return <ManagedImage slot={slot} />;
-  return <EditableImageCard slot={slot} store={store} uploaded={uploaded} everywhere={everywhere} pages={pages} />;
+  return <EditableImageCard slot={slot} store={store} uploaded={uploaded} everywhere={everywhere} pages={pages} compact={compact} />;
 }
 
 export function ManagedImage({ slot }: { slot: ImageSlot }) {
@@ -119,7 +119,7 @@ export function ManagedImage({ slot }: { slot: ImageSlot }) {
   );
 }
 
-export function EditableImageCard({ slot, store, uploaded, everywhere, pages }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia>; everywhere?: boolean; pages?: number }) {
+export function EditableImageCard({ slot, store, uploaded, everywhere, pages, compact }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia>; everywhere?: boolean; pages?: number; compact?: boolean }) {
   const view = effectiveImage(slot, store.edits);
   const [picked, setPicked] = useState<Pick | null>(null);
   const [alt, setAlt] = useState(view.alt);
@@ -166,8 +166,8 @@ export function EditableImageCard({ slot, store, uploaded, everywhere, pages }: 
         <span className="normal-case">· {fileName(slot.src)}{pages ? ` · on ${pages} pages` : slot.places > 1 ? ` · used in ${slot.places} places` : ''}</span>
         {view.source !== 'original' ? EDITED : null}
       </div>
-      <div className="flex flex-col gap-4 sm:flex-row">
-        {shownUrl ? <img src={shownUrl} alt={alt || 'No description yet'} className="h-40 w-full rounded-lg bg-concrete object-contain sm:w-56" loading="lazy" /> : <span className="grid h-40 w-full place-items-center rounded-lg bg-concrete text-sm text-gunmetal sm:w-56">Preview not available</span>}
+      <div className={compact ? 'flex flex-col gap-4' : 'flex flex-col gap-4 sm:flex-row'}>
+        {shownUrl ? <img src={shownUrl} alt={alt || 'No description yet'} className={`h-40 w-full rounded-lg bg-concrete object-contain ${compact ? '' : 'sm:w-56'}`} loading="lazy" /> : <span className={`grid h-40 w-full place-items-center rounded-lg bg-concrete text-sm text-gunmetal ${compact ? '' : 'sm:w-56'}`}>Preview not available</span>}
         <div className="min-w-0 flex-1 space-y-2">
           <Label htmlFor={`${slot.key}-alt`}>Description of the photo (alt text)</Label>
           <Input id={`${slot.key}-alt`} value={alt} maxLength={300} onChange={(e) => setAlt(e.target.value)} />
@@ -242,3 +242,47 @@ export function VideoCard({ slot, store, uploaded }: { slot: VideoSlot; store: S
     </li>
   );
 }
+
+export function MetaField({ slot, name, label, help, store, multiline }: { slot: MetaSlot; name: 'title' | 'description'; label: string; help: string; store: Store; multiline?: boolean }) {
+  const view = effectiveMeta(slot, store.edits);
+  const [value, setValue] = useState(view.text);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setValue(view.text), [view.text]);
+  const dirty = value.trim() !== view.text;
+  const hint = seoHint(name, value);
+
+  async function save() {
+    const problem = textProblem(value, 'meta');
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    try {
+      if (value.trim() === slot.text) await store.remove([slot.key]);
+      else await store.save(slot.key, 'meta', { text: value.trim() });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  }
+  async function reset() {
+    setBusy(true);
+    try { await store.remove([slot.key]); } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2"><Label htmlFor={slot.key}>{label}</Label>{view.edited ? EDITED : null}</div>
+      {multiline ? <Textarea id={slot.key} rows={3} value={value} onChange={(e) => setValue(e.target.value)} /> : <Input id={slot.key} value={value} onChange={(e) => setValue(e.target.value)} />}
+      <p className={hint ? 'text-sm text-amber-900' : 'text-sm text-gunmetal'}>{hint ?? `${value.trim().length} characters. ${help}`}</p>
+      {view.edited ? <p className="text-sm text-gunmetal">Original: {slot.text}</p> : null}
+      <Buttons dirty={dirty} busy={busy} edited={view.edited} onSave={save} onReset={reset} error={error} />
+    </div>
+  );
+}
+
+export const META: { name: MetaName; label: string; help: string; multiline?: boolean }[] = [
+  { name: 'title', label: 'Page title (browser tab and Google)', help: 'The social-sharing titles follow this one when they matched it.' },
+  { name: 'description', label: 'Description Google shows under the title', help: 'The social-sharing descriptions follow this one when they matched it.', multiline: true },
+];

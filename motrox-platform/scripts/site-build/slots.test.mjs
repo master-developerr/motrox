@@ -9,6 +9,7 @@ import { applyRelease, EXPECTED_MIN } from './apply.mjs';
 import { decodeEntities, encodeText, getAttr, removeClass, setAttr, tokenize } from './html.mjs';
 import { imageSize } from './image-size.mjs';
 import { buildManifest, manifestFileName, SHARED_PAGES } from './manifest.mjs';
+import { buildPreview, buildPreviews, previewFileName } from './preview.mjs';
 import { kindOfKey, overrideProblem, parseOverrides } from './overrides.mjs';
 import { applyOverrides, hash10, normText, scan, slotKeys } from './slots.mjs';
 import { BASELINE } from './settings.mjs';
@@ -393,6 +394,35 @@ describe('the catalogue the admin reads', () => {
     expect(about.images.some((i) => i.shared)).toBe(true);
     expect(m.index.find((p) => p.page === 'about.html').images).toBe(about.images.filter((i) => !i.shared).length);
     expect(m.index.find((p) => p.page === 'about.html').texts).toBe(about.texts.filter((t) => !t.managed && t.pages < SHARED_PAGES).length);
+  });
+
+  it('has a preview of every page, marking each editable text and photo with its key, and nothing else changed', () => {
+    const dir = path.join(ROOT, 'motrox-platform', 'apps', 'admin', 'public', 'preview');
+    const previews = buildPreviews(ROOT);
+    expect(Object.keys(previews).length).toBe(52);
+    expect(fs.readdirSync(dir).length).toBe(52);
+    for (const [page, html] of Object.entries(previews)) {
+      expect(fs.readFileSync(path.join(dir, previewFileName(page)), 'utf8'), `${page}: run "npm run slots"`).toBe(html);
+      const original = read(page);
+      const { slots } = scan(original, page);
+      const texts = slots.filter((s) => s.kind === 'text');
+      const images = slots.filter((s) => s.kind === 'image');
+      // every piece has one marker, with the key the catalogue uses
+      expect([...html.matchAll(/<mx-t data-k="([^"]+)">/g)].map((m) => m[1])).toEqual(texts.map((s) => s.key));
+      expect([...html.matchAll(/ data-mx-i="([^"]+)"/g)].map((m) => m[1])).toEqual(images.map((s) => s.key));
+      // no script or noscript can run or load in a preview
+      expect(html, page).not.toMatch(/<script|<noscript/i);
+      // take the markers out again and the page is the original (less its scripts)
+      const unmarked = html.replace(/<mx-t data-k="[^"]*">/g, '').replace(/<\/mx-t>/g, '').replace(/ data-mx-i="[^"]*"/g, '');
+      const withoutScripts = original.replace(/<(script|noscript)\b(?:"[^"]*"|'[^']*'|[^>"'])*>[\s\S]*?<\/\1\s*>/gi, '');
+      expect(unmarked, page).toBe(withoutScripts);
+    }
+  });
+
+  it('marks a small page exactly', () => {
+    const html = buildPreview('<html><head><title>T</title><script>x()</script></head><body><h1>Hello <b>big</b> world</h1><img src="assets/a.webp" alt="A"><noscript><img src="t.gif"></noscript></body></html>', 'a.html');
+    const k = (s) => 'p:a.html:t:' + hash10(s) + ':0';
+    expect(html).toBe('<html><head><title>T</title></head><body><h1><mx-t data-k="' + k('Hello') + '">Hello </mx-t><b><mx-t data-k="' + k('big') + '">big</mx-t></b><mx-t data-k="' + k('world') + '"> world</mx-t></h1><img src="assets/a.webp" alt="A" data-mx-i="p:a.html:i:' + hash10('assets/a.webp') + ':0"></body></html>');
   });
 
   it('every key in the admin files is one the database accepts', () => {

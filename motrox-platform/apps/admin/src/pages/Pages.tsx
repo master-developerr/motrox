@@ -31,7 +31,7 @@ function PagesContent() {
         <Link to="/content" className="text-sm font-medium text-red hover:underline">← Content</Link>
         <h1 className="mt-1 text-3xl">Pages</h1>
         <p className="mt-1 max-w-3xl text-gunmetal">
-          Pick a page to change its photos, the descriptions of its photos, its text, and the title and description Google shows. Changes are saved as a draft and go live when an owner publishes.
+          Pick a page and click any text or photo on it to change it. Changes are saved as a draft and go live when an owner publishes.
         </p>
         <p className="mt-2 max-w-3xl rounded-xl border border-concrete bg-paper px-4 py-3 text-sm">
           The menu, footer, enquiry form and logo are the same on every page. Change them once under{' '}
@@ -50,14 +50,16 @@ function PagesContent() {
           <CardContent className="p-0">
             <ul className="divide-y divide-concrete">
               {g.items.map((p) => (
-                <li key={p.page}>
-                  <Link to={`/content/pages/${p.page}`} className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 hover:bg-paper">
-                    <span>
-                      <b className="block text-sm">{p.title}</b>
-                      <span className="font-mono text-xs text-gunmetal">{p.page}</span>
-                    </span>
-                    <span className="text-sm text-gunmetal">{p.images} photos · {p.texts} pieces of text</span>
+                <li key={p.page} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-3 hover:bg-paper">
+                  <Link to={`/content/edit/${p.page}`} className="min-w-0 flex-1">
+                    <b className="block text-sm">{p.title}</b>
+                    <span className="font-mono text-xs text-gunmetal">{p.page}</span>
                   </Link>
+                  <span className="flex items-center gap-4 text-sm text-gunmetal">
+                    <span>{p.images} photos · {p.texts} pieces of text</span>
+                    <Link to={`/content/edit/${p.page}`} className="font-medium text-red hover:underline">Edit on the page</Link>
+                    <Link to={`/content/pages/${p.page}`} className="hover:underline">List</Link>
+                  </span>
                 </li>
               ))}
             </ul>

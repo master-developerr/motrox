@@ -8,7 +8,7 @@ Staff change the website from the admin: every photo (with its description), eve
 
 | Screen | What it does |
 | --- | --- |
-| **Pages** | All 52 pages. Open one to change its **title and Google description**, every **photo** (replace it, change its description/alt text), every piece of **text** (headings, paragraphs, buttons, menu, footer, the enquiry form), and the **background video** of the home page |
+| **Pages** | All 52 pages. Open one to **click any text or photo on the page itself** and change it (see "Editing on the page" below), or choose "Edit as a list" to see everything in order. Also the page's **title and Google description**, and the **background video** of the home page |
 | **Shared sections** | The logo, top bar, menu, footer and enquiry form: the same on every page, so each is listed once and changed once. The page editor leaves these out so a page only lists what is its own |
 | **Photo library** | Every photo file on the website (97) and everything you upload. Upload photos and videos, see where each photo is used, **replace a photo everywhere** it appears, remove an upload from the library |
 | **Gallery** | Add photos to the gallery page, caption them, change their alt text, reorder them and hide them without deleting. The gallery page is built from this list |
@@ -18,6 +18,15 @@ Staff change the website from the admin: every photo (with its description), eve
 **Only here, or everywhere:** text and photos that appear on five or more pages (menu items, the footer, the enquiry form, the logo) are listed once under Shared sections and always change everywhere. Content that repeats on a few pages (a photo used in two places) keeps a choice on its card. A change *only here* beats a change everywhere. Text that Site details manages (phone, email, address) is read only in the page editor.
 
 **What cannot be changed** from here: layout, colours and design; the pre-written WhatsApp messages in each button; the map link; adding new sections or pages (blog posts and gallery items have their own screens). Formatting inside a sentence (bold, a link, a coloured word) stays as designed; only the words change. A sentence that has a link or bold part in the middle appears as separate boxes.
+
+## Editing on the page
+
+Content, then Pages, then a page opens the page itself with a panel beside it. Move the pointer over the page: text and photos that can be changed get a dashed red outline. **Click one** and it opens in the panel: type new words and the page changes as you type; for a photo, choose "Replace the photo" (pick one already on the website, or upload a new one), and change its description. Save puts the change in the draft. The switch at the top shows the page at computer, tablet or phone width, so you can see how a change looks on a phone.
+
+- Things that are the same on every page (the menu, footer, enquiry form, logo) say so when clicked: a change there changes every page.
+- The page shown is a copy made for the admin (its scripts are removed, so nothing animates or tracks anything). The layout, colours and design are exactly the website's; nothing here can move or add a block.
+- The copy loads the website's styles, fonts and photos from the website, so the preview needs the website to be reachable.
+- Blog posts show their page too, but their text and photo are changed under Blog.
 
 ## Who can do what
 
@@ -79,7 +88,7 @@ Nothing below changes the live website until the last step.
 
 ## For developers
 
-- The catalogue the admin edits from is generated from the pages: after editing any page, run `npm run slots` (a test fails until you do). Edits are matched by a hash of what each piece said when it was last generated; if you change a sentence in a page file, edits made to the old sentence are reported as "no longer match".
+- The catalogue the admin edits from is generated from the pages: after editing any page, run `npm run slots` (a test fails until you do). The same command regenerates `apps/admin/public/preview/`, the copy of each page the visual editor shows (each editable text wrapped in `<mx-t data-k="key">`, each photo marked `data-mx-i="key"`, scripts removed). A test proves that taking the markers out gives back the original page. Edits are matched by a hash of what each piece said when it was last generated; if you change a sentence in a page file, edits made to the old sentence are reported as "no longer match".
 - The HTML files in the repository always hold today's values; the build only swaps what differs. Do not put a phone number, email or address in a page in a way the build cannot find (see `scripts/site-build/apply.mjs`).
 - Tests: `scripts/site-build/*.test.mjs` (engine, build, uploads, guard), `apps/api/src/{content,deploy,media}.test.ts`, `apps/admin/src/lib/*.test.ts`, and the database suites in `supabase/tests/`.
 
@@ -95,6 +104,7 @@ Nothing below changes the live website until the last step.
 | "Failed: ... does not match what was uploaded" | An uploaded file was damaged or replaced in the bucket | Upload the photo or video again and use the new one |
 | "Built, but N edits no longer match a place on the pages" | A page was changed after those edits were made | Open the page in the editor and make the edit again, or reset it |
 | "Uploads are not switched on yet" | The bucket or `SUPABASE_PUBLISHABLE_KEY` is not set up on the Worker | Steps 2 and 3 |
+| The page preview shows plain, unstyled text | The admin could not reach the website to load its styles (website down or address changed) | Check the website is up; if the website address changed, set `VITE_SITE_BASE` and update the admin's security policy in `vercel.json` |
 | "Could not read the latest release" in the Vercel log | The API was unreachable at build time. The live site was not changed | Rebuild when the API is back |
 
 ## Developer notes: gallery and blog seeds

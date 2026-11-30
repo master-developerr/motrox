@@ -11,7 +11,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://motrox.vercel.app https://www.motroxauto.ae https://motrox-api.motrox-api.workers.dev; media-src 'self' https://motrox-api.motrox-api.workers.dev; font-src 'self'; connect-src 'self' https://gfiwhndaaepcvmpvvwcr.supabase.co wss://gfiwhndaaepcvmpvvwcr.supabase.co https://motrox-api.motrox-api.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://motrox.vercel.app https://www.motroxauto.ae; img-src 'self' data: https://motrox.vercel.app https://www.motroxauto.ae https://motrox-api.motrox-api.workers.dev; media-src 'self' https://motrox-api.motrox-api.workers.dev; font-src 'self' https://motrox.vercel.app https://www.motroxauto.ae; connect-src 'self' https://gfiwhndaaepcvmpvvwcr.supabase.co wss://gfiwhndaaepcvmpvvwcr.supabase.co https://motrox-api.motrox-api.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },

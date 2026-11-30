@@ -8,57 +8,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Textarea } from '../components/ui/textarea';
-import { Buttons, EDITED, ImageCard, TextCard, VideoCard, type Store } from '../components/EditCards';
+import { META, MetaField, ImageCard, TextCard, VideoCard, type Store } from '../components/EditCards';
 import { loadOverrides, loadPage, removeOverrides, saveOverride } from '../lib/overrides';
 import { loadUploaded } from '../lib/media';
 import {
   effectiveMeta, effectiveText, isSharedText, regionOrder, seoHint, siteUrl, textProblem,
   type MetaName, type MetaSlot, type Override, type OverrideKind, type OverrideMap, type PageManifest, type TextSlot, type UploadedMedia,
 } from '../lib/slots';
-
-function MetaField({ slot, name, label, help, store, multiline }: { slot: MetaSlot; name: 'title' | 'description'; label: string; help: string; store: Store; multiline?: boolean }) {
-  const view = effectiveMeta(slot, store.edits);
-  const [value, setValue] = useState(view.text);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => setValue(view.text), [view.text]);
-  const dirty = value.trim() !== view.text;
-  const hint = seoHint(name, value);
-
-  async function save() {
-    const problem = textProblem(value, 'meta');
-    if (problem) return setError(problem);
-    setBusy(true);
-    setError(null);
-    try {
-      if (value.trim() === slot.text) await store.remove([slot.key]);
-      else await store.save(slot.key, 'meta', { text: value.trim() });
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    setBusy(false);
-  }
-  async function reset() {
-    setBusy(true);
-    try { await store.remove([slot.key]); } catch (e) { setError((e as Error).message); }
-    setBusy(false);
-  }
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2"><Label htmlFor={slot.key}>{label}</Label>{view.edited ? EDITED : null}</div>
-      {multiline ? <Textarea id={slot.key} rows={3} value={value} onChange={(e) => setValue(e.target.value)} /> : <Input id={slot.key} value={value} onChange={(e) => setValue(e.target.value)} />}
-      <p className={hint ? 'text-sm text-amber-900' : 'text-sm text-gunmetal'}>{hint ?? `${value.trim().length} characters. ${help}`}</p>
-      {view.edited ? <p className="text-sm text-gunmetal">Original: {slot.text}</p> : null}
-      <Buttons dirty={dirty} busy={busy} edited={view.edited} onSave={save} onReset={reset} error={error} />
-    </div>
-  );
-}
-
-const META: { name: MetaName; label: string; help: string; multiline?: boolean }[] = [
-  { name: 'title', label: 'Page title (browser tab and Google)', help: 'The social-sharing titles follow this one when they matched it.' },
-  { name: 'description', label: 'Description Google shows under the title', help: 'The social-sharing descriptions follow this one when they matched it.', multiline: true },
-];
 
 function PageEditorContent() {
   const { '*': page = '' } = useParams();
@@ -125,6 +81,7 @@ function PageEditorContent() {
         <h1 className="mt-1 text-3xl">{data.title}</h1>
         <p className="mt-1 text-sm text-gunmetal">
           <span className="font-mono">{data.page}</span> ·{' '}
+          <Link to={`/content/edit/${data.page}`} className="font-medium text-red hover:underline">Edit on the page</Link> ·{' '}
           <a href={siteUrl(data.page)} target="_blank" rel="noopener noreferrer" className="font-medium text-red hover:underline">View the live page</a>
         </p>
         <p className="mt-2 max-w-3xl text-gunmetal">Changes are saved as a draft. Visitors see them only after an owner publishes on the Content screen.</p>
