@@ -12,7 +12,7 @@ export interface TextSlot {
   pages: number;
   places: number;
   /** changed somewhere else: phone numbers, email and address under Site details; the photo grid under Gallery */
-  managed?: 'settings' | 'gallery';
+  managed?: 'settings' | 'gallery' | 'blog';
 }
 export interface SrcsetEntry { src: string; w: number }
 export interface ImageSlot {
@@ -28,7 +28,7 @@ export interface ImageSlot {
   /** in how many places the photo file is used on the whole site */
   places: number;
   /** the gallery's own photos are changed under Gallery */
-  managed?: 'gallery';
+  managed?: 'gallery' | 'blog';
 }
 export interface VideoSlot {
   key: string;
@@ -48,6 +48,8 @@ export interface PageManifest {
   texts: TextSlot[];
   images: ImageSlot[];
   videos: VideoSlot[];
+  /** the page is generated from the Blog screen */
+  managedBy?: 'blog';
 }
 export interface PageIndexEntry { page: string; title: string; texts: number; images: number; videos: number; group: string }
 

@@ -2,7 +2,7 @@
 
 Staff change the website from the admin: every photo (with its description), every piece of text, every page title and search description, the phone, WhatsApp, email, address, opening hours and company details, and they can upload new photos and videos. An owner presses **Publish**; the website is rebuilt and goes live. Nothing here changes how visitors browse: the content is baked into plain HTML at build time, and the website never calls the platform while someone is on it.
 
-**Built so far:** the foundation and site details (stages 13.0 and 13.1), editing every photo, text and title, and photo and video uploads. Still to come: gallery, blog, promotions banner.
+**Built so far:** the foundation and site details (stages 13.0 and 13.1), editing every photo, text and title, photo and video uploads, the gallery and the blog. Still to come: promotions banner (needs a design decision first).
 
 ## What staff can change (Content in the admin menu)
 
@@ -10,11 +10,13 @@ Staff change the website from the admin: every photo (with its description), eve
 | --- | --- |
 | **Pages** | All 52 pages. Open one to change its **title and Google description**, every **photo** (replace it, change its description/alt text), every piece of **text** (headings, paragraphs, buttons, menu, footer, the enquiry form), and the **background video** of the home page |
 | **Photo library** | Every photo file on the website (97) and everything you upload. Upload photos and videos, see where each photo is used, **replace a photo everywhere** it appears, remove an upload from the library |
+| **Gallery** | Add photos to the gallery page, caption them, change their alt text, reorder them and hide them without deleting. The gallery page is built from this list |
+| **Blog** | Write articles with a photo, summary, related services and search title; keep drafts; publish. Published posts appear on the blog page, in the home page's latest three and in the sitemap. Changing a post's address leaves a redirect from the old one |
 | **Site details** | Phone, WhatsApp number, email, address, opening hours, company name and trade licence: change once, updates every page, the business details Google reads, `llms.txt` and the enquiry form's WhatsApp number |
 
 **Only here, or everywhere:** text and photos that appear in many places (menu items, the footer, the enquiry form, brand logos) can be changed *everywhere* in one go. A change *only here* beats a change everywhere. Text that Site details manages (phone, email, address) is read only in the page editor.
 
-**What cannot be changed** from here: layout, colours and design; the pre-written WhatsApp messages in each button; the map link; adding new sections or pages (blog posts and gallery items come with their own screens). Formatting inside a sentence (bold, a link, a coloured word) stays as designed; only the words change. A sentence that has a link or bold part in the middle appears as separate boxes.
+**What cannot be changed** from here: layout, colours and design; the pre-written WhatsApp messages in each button; the map link; adding new sections or pages (blog posts and gallery items have their own screens). Formatting inside a sentence (bold, a link, a coloured word) stays as designed; only the words change. A sentence that has a link or bold part in the middle appears as separate boxes.
 
 ## Who can do what
 
@@ -63,7 +65,7 @@ The build fails, and the live site is left untouched, if any page has: not exact
 
 Nothing below changes the live website until the last step.
 
-1. **Apply migrations 012, 013 and 014** (`supabase/migrations/`) in the Supabase SQL Editor, then run the tests `supabase/tests/content.sql`, `overrides.sql` and `media.sql` there (each rolls back and reports its checks). The admin Content screens work as soon as this is done, but Publish only queues a build.
+1. **Apply migrations 012 to 016** (`supabase/migrations/`, in order) in the Supabase SQL Editor, then run the tests `supabase/tests/content.sql`, `overrides.sql`, `media.sql`, `gallery.sql` and `blog.sql` there (each rolls back and reports its checks). The admin Content screens work as soon as this is done, but Publish only queues a build.
 2. **Create the media bucket** in Cloudflare: R2, create bucket `motrox-media`, **leave public access off**. (Do this before deploying the Worker: it is connected to the bucket.)
 3. **Set the Worker secrets** from `apps/api`: `npx wrangler secret put SUPABASE_PUBLISHABLE_KEY` (the public `sb_publishable_...` key from Supabase, the same one the admin uses), then **deploy the Worker** (`npx wrangler deploy`) so the new routes, uploads and the build trigger exist.
 4. **Make a deploy hook** in the website's Vercel project: Settings, Git, Deploy Hooks, name `content-publish`, branch `main`. Copy its address. From `apps/api` run `npx wrangler secret put VERCEL_DEPLOY_HOOK_URL` and paste it at the prompt (it is a secret: never in chat or Git).
@@ -93,3 +95,7 @@ Nothing below changes the live website until the last step.
 | "Built, but N edits no longer match a place on the pages" | A page was changed after those edits were made | Open the page in the editor and make the edit again, or reset it |
 | "Uploads are not switched on yet" | The bucket or `SUPABASE_PUBLISHABLE_KEY` is not set up on the Worker | Steps 2 and 3 |
 | "Could not read the latest release" in the Vercel log | The API was unreachable at build time. The live site was not changed | Rebuild when the API is back |
+
+## Developer notes: gallery and blog seeds
+
+Migrations 015 and 016 start the gallery and blog tables with what the pages say today. Those seed blocks (between `BEGIN ... SEED` and `END ... SEED` comments) are generated from the real pages by `node scripts/gen-gallery-seed.mjs` and `node scripts/gen-blog-seed.mjs`, and tests fail if they drift. A release with no gallery or blog edits regenerates `gallery.html`, every blog page, the blog index, the home page's latest-posts strip and the sitemap byte for byte; `blog-parity.test.mjs` proves it. The article renderer is duplicated in the admin (`apps/admin/src/lib/blog.ts`) so the editor's preview matches the site; a test keeps the two identical.

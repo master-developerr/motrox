@@ -125,7 +125,7 @@ function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
       <li className="rounded-xl border border-concrete bg-paper p-4 text-sm">
         <span className="text-xs uppercase tracking-wide text-gunmetal">{slot.label}</span>
         <p className="mt-1">{slot.text}</p>
-        <p className="mt-1 text-gunmetal">{slot.managed === 'gallery' ? <>Changed under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</> : <>Changed under <Link to="/content/site" className="font-medium text-red hover:underline">Site details</Link>, so it stays the same on every page.</>}</p>
+        <p className="mt-1 text-gunmetal">{slot.managed === 'gallery' ? <>Changed under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</> : slot.managed === 'blog' ? <>Changed under <Link to="/content/blog" className="font-medium text-red hover:underline">Blog</Link>.</> : <>Changed under <Link to="/content/site" className="font-medium text-red hover:underline">Site details</Link>, so it stays the same on every page.</>}</p>
       </li>
     );
   }
@@ -147,7 +147,7 @@ function TextCard({ slot, store }: { slot: TextSlot; store: Store }) {
 const uploadedImageUrl = (m: UploadedMedia) => { const f = largestImage(m); return f ? mediaUrl(m.id, f.file) : ''; };
 
 function ImageCard({ slot, store, uploaded }: { slot: ImageSlot; store: Store; uploaded: Map<string, UploadedMedia> }) {
-  if (slot.managed === 'gallery') return <ManagedImage slot={slot} />;
+  if (slot.managed) return <ManagedImage slot={slot} />;
   return <EditableImageCard slot={slot} store={store} uploaded={uploaded} />;
 }
 
@@ -155,7 +155,7 @@ function ManagedImage({ slot }: { slot: ImageSlot }) {
   return (
     <li className="flex items-center gap-4 rounded-xl border border-concrete bg-paper p-3 text-sm">
       <img src={siteUrl(slot.src)} alt={slot.alt} loading="lazy" className="h-16 w-16 rounded-lg bg-concrete object-cover" />
-      <p className="text-gunmetal">{fileName(slot.src)} is part of the gallery. Change it under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</p>
+      <p className="text-gunmetal">{slot.managed === 'blog' ? <>{fileName(slot.src)} belongs to a blog post. Change it under <Link to="/content/blog" className="font-medium text-red hover:underline">Blog</Link>.</> : <>{fileName(slot.src)} is part of the gallery. Change it under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</>}</p>
     </li>
   );
 }
@@ -355,6 +355,11 @@ function PageEditorContent() {
         <p className="mt-2 max-w-3xl text-gunmetal">Changes are saved as a draft. Visitors see them only after an owner publishes on the Content screen.</p>
       </div>
 
+      {data.managedBy === 'blog' ? (
+        <p className="rounded-xl border border-concrete bg-paper px-4 py-3 text-sm" role="status">
+          This page is made from the <Link to="/content/blog" className="font-medium text-red hover:underline">Blog</Link> screen. Its title, description, photo and article are changed there. The menu and footer below are shared with every page and can be changed here.
+        </p>
+      ) : (
       <Card>
         <CardHeader>
           <CardTitle>Title and search description</CardTitle>
@@ -364,6 +369,7 @@ function PageEditorContent() {
           {META.map((m) => (data.meta[m.name] ? <MetaField key={m.name} slot={data.meta[m.name]!} name={m.name as 'title' | 'description'} label={m.label} help={m.help} multiline={m.multiline} store={store} /> : null))}
         </CardContent>
       </Card>
+      )}
 
       {data.videos.length > 0 ? (
         <section className="space-y-3">
