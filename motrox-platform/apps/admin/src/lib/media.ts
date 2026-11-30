@@ -125,6 +125,13 @@ const ERROR_TEXT: Record<string, string> = {
   auth_unavailable: 'Could not check your sign-in. Try again.',
 };
 
+/** Prepares (resizes) and uploads one photo, as the upload panel does, and returns it. Used when a file is dropped onto the page. */
+export async function uploadPhotoFile(file: File, alt: string): Promise<UploadedMedia> {
+  const prepared = await preparePhoto(file);
+  const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, 120) || 'Dropped photo';
+  return uploadMedia({ kind: 'image', name, alt: alt.slice(0, 300), files: prepared.files });
+}
+
 export async function uploadMedia(opts: { kind: 'image' | 'video'; name: string; alt: string; files: PreparedFile[]; width?: number | null; height?: number | null }): Promise<UploadedMedia> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;

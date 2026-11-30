@@ -8,6 +8,7 @@ import { effectiveImage, effectiveText, siteUrl, type OverrideMap, type PageMani
 export const EDITOR_CSS = `
 mx-t:hover, img[data-mx-i]:hover, .mx-hover { outline: 2px dashed #c60c20 !important; outline-offset: 2px; cursor: pointer; }
 .mx-sel { outline: 3px solid #c60c20 !important; outline-offset: 2px; }
+.mx-drop { outline: 4px dashed #c60c20 !important; outline-offset: -4px; opacity: .7; }
 a, button, summary, label { cursor: pointer; }
 `;
 
@@ -31,6 +32,22 @@ export function previewDoc(html: string, page: string): string {
   });
   const style = `<style id="mx-style">${EDITOR_CSS}</style>`;
   return /<head[^>]*>/i.test(fixed) ? fixed.replace(/<head[^>]*>/i, (m) => m + style) : style + fixed;
+}
+
+/** What the upload accepts for a photo (the same limits as the Photo library: 20 MB, JPEG, PNG or WebP). */
+export const ACCEPTED_PHOTOS = ['image/jpeg', 'image/png', 'image/webp'];
+export const MAX_PHOTO_BYTES = 20 * 1024 * 1024;
+
+/**
+ * The photo in a dragged-in set of files. `file` is null when nothing usable was dropped; `problem` explains why when
+ * the person did drop a file that cannot be used. Only the first file is used.
+ */
+export function photoFrom(dt: { files?: ArrayLike<File> } | null | undefined): { file: File | null; problem: string | null } {
+  const first = dt?.files && dt.files.length > 0 ? dt.files[0] : undefined;
+  if (!first) return { file: null, problem: null };
+  if (!ACCEPTED_PHOTOS.includes(first.type)) return { file: null, problem: 'That file is not a JPEG, PNG or WebP photo. (Videos are added from the Photo library.)' };
+  if (first.size > MAX_PHOTO_BYTES) return { file: null, problem: `That photo is ${(first.size / 1024 / 1024).toFixed(1)} MB. The limit is 20 MB: export it smaller and try again.` };
+  return { file: first, problem: null };
 }
 
 /** What was clicked or pointed at in the preview. */

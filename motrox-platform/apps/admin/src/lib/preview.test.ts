@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { applyEdits, elementFor, hitAt, markSelected, previewDoc } from './preview';
+import { applyEdits, EDITOR_CSS, elementFor, hitAt, markSelected, MAX_PHOTO_BYTES, photoFrom, previewDoc } from './preview';
 import { siteUrl, type ImageSlot, type OverrideMap, type PageManifest, type TextSlot } from './slots';
 
 const text = (key: string, t: string): TextSlot => ({ key, gkey: 'g:' + key, text: t, label: 'Paragraph', region: 'Page', pages: 1, places: 1 });
@@ -127,5 +127,28 @@ describe('pointing at the preview', () => {
     expect(elementFor(d, 'missing')).toBeNull();
     markSelected(d, null);
     expect(d.querySelectorAll('.mx-sel')).toHaveLength(0);
+  });
+});
+
+describe('dropping a photo file onto the page', () => {
+  const file = (type: string, size = 1000) => ({ type, size, name: 'x' }) as unknown as File;
+  it('takes the first file when it is a JPEG, PNG or WebP photo within the limit', () => {
+    for (const type of ['image/jpeg', 'image/png', 'image/webp']) {
+      const f = file(type);
+      expect(photoFrom({ files: [f, file('image/png')] })).toEqual({ file: f, problem: null });
+    }
+    expect(photoFrom({ files: [file('image/webp', MAX_PHOTO_BYTES)] }).file).not.toBeNull();
+  });
+  it('explains a file that cannot be used, and says nothing when no file was dropped', () => {
+    expect(photoFrom({ files: [file('application/pdf')] })).toMatchObject({ file: null, problem: expect.stringMatching(/not a JPEG, PNG or WebP/) });
+    expect(photoFrom({ files: [file('image/gif')] }).problem).toBeTruthy();
+    expect(photoFrom({ files: [file('video/mp4')] }).problem).toMatch(/Photo library/);
+    expect(photoFrom({ files: [file('image/jpeg', MAX_PHOTO_BYTES + 1)] }).problem).toMatch(/limit is 20 MB/);
+    expect(photoFrom({ files: [] })).toEqual({ file: null, problem: null });
+    expect(photoFrom(null)).toEqual({ file: null, problem: null });
+    expect(photoFrom({})).toEqual({ file: null, problem: null });
+  });
+  it('outlines the photo a file is dragged over', () => {
+    expect(EDITOR_CSS).toContain('.mx-drop');
   });
 });

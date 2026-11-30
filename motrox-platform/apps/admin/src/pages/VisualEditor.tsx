@@ -6,9 +6,9 @@ import { ImageCard, META, MetaField, TextCard } from '../components/EditCards';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import { loadPage, loadPageIndex } from '../lib/overrides';
-import { largestImage, loadUploaded, mediaUrl } from '../lib/media';
-import { applyEdits, elementFor, hitAt, markSelected, previewDoc } from '../lib/preview';
-import { isSharedText, previewFileName, siteUrl, type PageIndexEntry, type PageManifest, type UploadedMedia } from '../lib/slots';
+import { largestImage, loadUploaded, mediaUrl, uploadPhotoFile } from '../lib/media';
+import { applyEdits, elementFor, hitAt, markSelected, photoFrom, previewDoc } from '../lib/preview';
+import { effectiveImage, imageEditValue, isSharedText, previewFileName, siteUrl, type PageIndexEntry, type PageManifest, type UploadedMedia } from '../lib/slots';
 import { useEditStore } from '../lib/useEditStore';
 
 // Edit on the page (Phase 13): the real page, with every text and photo clickable. Click one and change it in the
@@ -56,6 +56,10 @@ function VisualEditorContent() {
   const [device, setDevice] = useState<Device>('desktop');
   const [ready, setReady] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const [dropMsg, setDropMsg] = useState<{ tone: 'busy' | 'ok' | 'error'; text: string } | null>(null);
+  // the latest page and edits, for the handlers that are attached once when the preview loads
+  const live = useRef<{ data: PageManifest | null; store: ReturnType<typeof useEditStore>['store'] }>({ data: null, store: null });
+  live.current = { data, store };
   const { ref: box, size } = useBox();
 
   useEffect(() => {
@@ -77,6 +81,38 @@ function VisualEditorContent() {
     return m && f ? mediaUrl(m.id, f.file) : null;
   }, [uploaded]);
 
+  // a photo file dropped onto a photo on the page: upload it and use it there, saved as a draft like any other edit
+  const replaceByDrop = useCallback(async (key: string, file: File) => {
+    const { data: pg, store: st } = live.current;
+    const slot = pg?.images.find((i) => i.key === key);
+    if (!pg || !st || !slot) return;
+    if (slot.managed) return setDropMsg({ tone: 'error', text: slot.managed === 'blog' ? 'That photo belongs to a blog post: change it under Blog.' : 'That photo is part of the gallery: change it under Gallery.' });
+    try {
+      setDropMsg({ tone: 'busy', text: 'Preparing and uploading the photo…' });
+      const media = await uploadPhotoFile(file, effectiveImage(slot, st.edits).alt);
+      setUploaded((prev) => new Map(prev).set(media.id, media));
+      const scope = slot.shared ? 'everywhere' : 'place';
+      const value = imageEditValue({ picked: { type: 'upload', media }, altChanged: false, alt: '', scope, slot, edits: st.edits });
+      await st.save(scope === 'place' ? slot.key : slot.gkey, 'image', value);
+      if (scope === 'everywhere' && st.edits.has(slot.key)) await st.remove([slot.key]);
+      setSelected({ kind: 'image', key });
+      setDropMsg({ tone: 'ok', text: slot.shared ? 'Replaced everywhere this photo is used. Use "Reset to the original" in the panel to undo.' : 'Replaced, and saved as a draft. Use "Reset to the original" in the panel to undo.' });
+    } catch (e) {
+      setDropMsg({ tone: 'error', text: (e as Error).message });
+    }
+  }, []);
+
+  // a file dropped anywhere else on the admin must not make the browser open it and leave the editor
+  useEffect(() => {
+    const stop = (e: DragEvent) => {
+      const onFileInput = (e.target as Element | null)?.closest?.('input[type=file]');
+      if (!onFileInput && Array.from(e.dataTransfer?.types ?? []).includes('Files')) e.preventDefault();
+    };
+    window.addEventListener('dragover', stop);
+    window.addEventListener('drop', stop);
+    return () => { window.removeEventListener('dragover', stop); window.removeEventListener('drop', stop); };
+  }, []);
+
   // when the preview has loaded: make everything on it clickable and stop it going anywhere
   const onFrameLoad = useCallback(() => {
     const doc = frame.current?.contentDocument;
@@ -97,8 +133,32 @@ function VisualEditorContent() {
       el?.classList.add('mx-hover');
       hover = el;
     });
+    // dragging a photo file over the page: the photo under it is outlined; dropping uploads it and replaces that photo
+    let dropEl: Element | null = null;
+    const clearDrop = () => { dropEl?.classList.remove('mx-drop'); dropEl = null; };
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    doc.addEventListener('dragover', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      const hit = hitAt(doc, e.clientX, e.clientY, e.target);
+      const el = hit?.kind === 'image' ? hit.el : null;
+      if (el !== dropEl) { clearDrop(); el?.classList.add('mx-drop'); dropEl = el; }
+    });
+    doc.addEventListener('dragleave', (e) => { if (!e.relatedTarget) clearDrop(); });
+    doc.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      clearDrop();
+      const { file, problem } = photoFrom(e.dataTransfer);
+      if (problem) return setDropMsg({ tone: 'error', text: problem });
+      if (!file) return;
+      const hit = hitAt(doc, e.clientX, e.clientY, e.target);
+      if (!hit || hit.kind !== 'image') return setDropMsg({ tone: 'error', text: 'Drop the file onto a photo on the page to replace it.' });
+      void replaceByDrop(hit.key, file);
+    });
     setReady(true);
-  }, []);
+  }, [replaceByDrop]);
 
   // show the saved edits (and what is being typed) on the page
   useEffect(() => {
@@ -150,7 +210,8 @@ function VisualEditorContent() {
           <a href={siteUrl(page)} target="_blank" rel="noopener noreferrer" className="font-medium text-red hover:underline">View the live page</a>
         </span>
       </div>
-      <p className="text-sm text-gunmetal">Click any text or photo on the page to change it. Changes are saved as a draft and go live when an owner publishes.</p>
+      <p className="text-sm text-gunmetal">Click any text or photo on the page to change it. To replace a photo, you can also <b>drag a photo file from your computer onto it</b>. Changes are saved as a draft and go live when an owner publishes.</p>
+      {dropMsg ? <p className={`text-sm font-medium ${dropMsg.tone === 'error' ? 'text-red-deep' : dropMsg.tone === 'ok' ? 'text-emerald-800' : 'text-gunmetal'}`} role={dropMsg.tone === 'error' ? 'alert' : 'status'}>{dropMsg.text}</p> : null}
       <FormError message={error ?? storeError} />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
