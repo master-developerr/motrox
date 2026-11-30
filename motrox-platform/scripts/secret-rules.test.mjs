@@ -24,6 +24,11 @@ describe('findSecrets', () => {
   it('flags a Healthchecks ping address, which is a secret', () => {
     expect(findSecrets('https://hc-ping.com/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')).toContain('Healthchecks.io ping address');
   });
+  it('flags a Meta (Conversions API) access token but not a pixel id or a short word', () => {
+    expect(findSecrets('token=' + 'EAA' + 'B'.repeat(60))).toContain('Meta access token');
+    expect(findSecrets("fbq('init', '1234567890123456')")).toEqual([]);
+    expect(findSecrets('EAAB')).toEqual([]);
+  });
   it('flags a Turnstile secret key but not a public site key', () => {
     expect(findSecrets('0x4' + 'A'.repeat(32))).toContain('Turnstile secret key');
     expect(findSecrets('0x4AAAAAAAABkMYinukE8nzY')).toEqual([]);

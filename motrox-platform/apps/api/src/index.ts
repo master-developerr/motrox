@@ -4,6 +4,7 @@ import { createApp, type Deps } from './app';
 import { runDeploy } from './deploy';
 import { runReplay, saveToInbox, INBOX_PREFIX, type InboxStore } from './inbox';
 import { runKeepAlive } from './keepalive';
+import { sendLead, type MetaConfig } from './meta';
 import { runMaintenance } from './maintenance';
 import { deliverBatch, type ClaimedDelivery } from './webhooks';
 
@@ -18,6 +19,7 @@ export interface Env {
   CF_VERSION_METADATA?: { id: string }; // the running Worker version, recorded for the System screen (Phase 17)
   MEDIA?: R2Bucket; // private R2 bucket for uploaded photos and videos (Phase 13)
   INBOX?: R2Bucket; // private R2 bucket for enquiries saved while the database is down (Phase 14)
+  META_CAPI_TOKEN?: string; // Worker secret: Meta Conversions API access token. Without it the pixel's server-side copy is not sent (the admin says so)
   CONTENT_BUILD_TOKEN?: string; // Worker secret: lets the website build report back; the same value is set on the website's Vercel project
   ALLOWED_ORIGINS: string; // comma-separated exact origins
   LEAD_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
@@ -42,6 +44,9 @@ function inboxStore(bucket: R2Bucket): InboxStore {
     },
   };
 }
+
+/** The Meta pixel id and test code, remembered for a minute so an enquiry does not cost an extra database read each time. */
+let metaCache: { at: number; value: MetaConfig | null } | null = null;
 
 function buildDeps(env: Env): Deps {
   const db = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
@@ -111,6 +116,31 @@ function buildDeps(env: Env): Deps {
     },
 
     buildToken: env.CONTENT_BUILD_TOKEN,
+
+    meta: {
+      lead: (event) =>
+        sendLead(
+          {
+            token: env.META_CAPI_TOKEN,
+            async config() {
+              if (metaCache && Date.now() - metaCache.at < 60_000) return metaCache.value;
+              const { data, error } = await db.rpc('get_tracking_config');
+              if (error) throw new Error(error.code ?? 'db_error');
+              const r = (Array.isArray(data) ? data[0] : data) as { out_pixel_id?: string | null; out_enabled?: boolean; out_test_event_code?: string | null } | null;
+              const value: MetaConfig | null = r && r.out_enabled && r.out_pixel_id ? { pixelId: r.out_pixel_id, ...(r.out_test_event_code ? { testEventCode: r.out_test_event_code } : {}) } : null;
+              metaCache = { at: Date.now(), value };
+              return value;
+            },
+            fetch: (url, init) => fetch(url, init),
+            async heartbeat(detail) {
+              const { error } = await db.rpc('record_heartbeat', { p_name: 'meta_capi', p_detail: detail });
+              if (error) throw new Error(error.code ?? 'db_error');
+            },
+            log: (e) => console.log(JSON.stringify(e)),
+          },
+          event,
+        ),
+    },
 
     inbox: env.INBOX
       ? { save: (row: LeadRow) => saveToInbox(inboxStore(env.INBOX!), row, Date.now()) }

@@ -9,6 +9,7 @@ export const rules = [
   ['age secret key', /AGE-SECRET-KEY-[A-Z0-9]{20,}/],
   ['Healthchecks.io ping address', /hc-ping\.com\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/],
   ['Turnstile secret key', /\b0x4[A-Za-z0-9_-]{30,}/],
+  ['Meta access token', /\bEAA[A-Za-z0-9]{40,}/],
 ];
 
 /** Decodes JWT payloads so a service_role key is caught even though it is base64. */

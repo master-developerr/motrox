@@ -370,7 +370,7 @@
   function pendingRemove(key){ pendingSave(pendingList().filter(function(i){ return i&&i.key!==key; })); }
 
   /* Visitor measurement (assets/js/tracking.js). Never throws, never waits, never changes what the form does; it only passes allow-listed facts. */
-  function trk(name,props){ try{ if(window.mxTrack) window.mxTrack(name,props); }catch(err){} }
+  function trk(name,props,id){ try{ if(window.mxTrack) window.mxTrack(name,props,id); }catch(err){} }
   function post(payload){
     if(!API) return Promise.reject(new Error('no api'));
     return fetch(API+'/leads',{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)})
@@ -467,6 +467,8 @@
   function buildPayload(fd,form,key){
     var payload={idempotency_key:key,form_variant:form.id==='dlg-form'?'dialog':'inline',attribution:attribution()};
     ['name','phone','email','car','service','message','contact_pref','page','bot-field'].forEach(function(n){ var v=fd.get(n); if(v!=null) payload[n]=n==='bot-field'?v.toString():V.clean(v); });
+    /* Meta: the browser identifiers (only while the pixel runs) and whether the visitor said no, so the server-side copy of the enquiry matches the pixel's and respects the choice */
+    try{ var mm=window.mxMeta?window.mxMeta():{}; if(mm.fbp) payload.fbp=mm.fbp; if(mm.fbc) payload.fbc=mm.fbc; if(window.mxAdsDenied&&window.mxAdsDenied()) payload.ads_denied=true; }catch(err){}
     return payload;
   }
 
@@ -535,7 +537,7 @@
       var done=function(){ form.__sending=false; btn.disabled=false; btn.innerHTML=label; };
       status.className='form-status ok';
       status.innerHTML='WhatsApp is opening with your details. Press send there and an advisor will reply with a time and a price. <a href="'+url+'" target="_blank" rel="noopener">Didn’t open? Tap here</a>.';
-      trk('generate_lead',{form_variant:variant,service_label:fd.get('service')||'',contact_pref:fd.get('contact_pref')||''});
+      trk('generate_lead',{form_variant:variant,service_label:fd.get('service')||'',contact_pref:fd.get('contact_pref')||''},refOf(key)); /* the reference is also the Meta event id: the server sends the same Lead with the same id and Meta counts it once */
       var save=saveInquiry(fd,form); /* keepalive: the copy is still sent if the page hands over to WhatsApp */
       save.then(function(){ trk('enquiry_saved',{outcome:'saved',form_variant:variant}); },function(err){ var m=String(err&&err.message); trk('enquiry_save_failed',{outcome:m==='slow'?'slow':/^[0-9]+$/.test(m)?'http_'+m:'network',form_variant:variant}); });
       /* exactly one hand-off to WhatsApp:

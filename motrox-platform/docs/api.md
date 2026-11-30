@@ -40,6 +40,8 @@ Called by the website when the form is sent. Content type is `text/plain;charset
 | `bot-field` | no | | honeypot: must be empty. If filled, the answer looks like success and nothing is stored |
 | `idempotency_key` | yes | | a UUID made by the browser per enquiry |
 | `turnstile_token` | no | | soft check: a missing or failed token marks the lead `unverified`, never rejects it |
+| `fbp`, `fbc` | no | | Meta browser identifiers (`fb.1.<time>.<number>`), sent only while the Meta Pixel runs; used for the server-side Conversions API copy. A malformed value is dropped |
+| `ads_denied` | no | | `true` when the visitor pressed "No thanks" or sends Global Privacy Control: the enquiry is not reported to Meta |
 
 The reference shown to the customer (`MX-XXXXXXXX`) is derived from the key: `MX-` plus the first 8 hex characters, upper case. The server never trusts a reference sent by the browser.
 

@@ -54,6 +54,8 @@ describe('offer page quiz sends to the API', () => {
     expect(lead.body.idempotency_key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(tracked.map((t) => t[0])).toEqual(['generate_lead', 'enquiry_saved']);
     expect(tracked[1][2]).toBe('MX-12345678'); // the reference, so the ad platforms can match this lead
+    // the Lead event id is the enquiry reference worked out from the key, the same one the server uses for Meta's Conversions API
+    expect(tracked[0][2]).toBe('MX-' + lead.body.idempotency_key.replace(/-/g, '').slice(0, 8).toUpperCase());
   });
 
   it('uses a placeholder name when only a phone is given', async () => {

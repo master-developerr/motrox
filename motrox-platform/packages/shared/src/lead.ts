@@ -76,6 +76,11 @@ export const leadInput = z.object({
   'bot-field': z.string().optional().catch(undefined), // honeypot
   idempotency_key: z.uuid(),
   turnstile_token: z.string().max(4096).optional().catch(undefined),
+  // Meta (Facebook and Instagram) browser identifiers, sent only while the pixel runs; used for the server-side Conversions API copy
+  fbp: z.string().regex(/^fb\.[0-2]\.\d{10,16}\.\d{5,20}$/).optional().catch(undefined),
+  fbc: z.string().regex(/^fb\.[0-2]\.\d{10,16}\.[A-Za-z0-9_-]{10,200}$/).optional().catch(undefined),
+  // true when the visitor pressed "No thanks" or sends Global Privacy Control: the enquiry is then kept out of advertising reports
+  ads_denied: z.boolean().optional().catch(undefined),
 });
 
 export type LeadInput = z.infer<typeof leadInput>;
