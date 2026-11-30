@@ -148,7 +148,7 @@ begin
     company_legal_name = v_set ->> 'company_legal_name',
     trade_licence = v_set ->> 'trade_licence'
   where id = 1;
-  delete from public.content_overrides;
+  delete from public.content_overrides where true; -- "where true": the API refuses a DELETE with no WHERE (pg_safeupdate)
   insert into public.content_overrides (key, kind, value)
     select e.key, e.value ->> 'kind', e.value -> 'value' from jsonb_each(coalesce(v_snap -> 'overrides', '{}'::jsonb)) e;
   select coalesce(max(version), 0) + 1 into v_ver from public.content_releases;

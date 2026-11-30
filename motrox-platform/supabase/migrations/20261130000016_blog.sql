@@ -288,12 +288,12 @@ begin
     company_legal_name = v_set ->> 'company_legal_name',
     trade_licence = v_set ->> 'trade_licence'
   where id = 1;
-  delete from public.content_overrides;
+  delete from public.content_overrides where true;
   insert into public.content_overrides (key, kind, value)
     select e.key, e.value ->> 'kind', e.value -> 'value' from jsonb_each(coalesce(v_snap -> 'overrides', '{}'::jsonb)) e;
   if v_snap ? 'gallery' then
-    delete from public.gallery_items;
-    delete from public.gallery_categories;
+    delete from public.gallery_items where true;
+    delete from public.gallery_categories where true;
     insert into public.gallery_categories (key, label, position)
       select c.value ->> 'key', c.value ->> 'label', c.ordinality::integer
       from jsonb_array_elements(v_snap -> 'gallery' -> 'categories') with ordinality as c(value, ordinality);

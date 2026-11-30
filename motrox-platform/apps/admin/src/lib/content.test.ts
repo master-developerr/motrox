@@ -79,6 +79,8 @@ describe('releases', () => {
     expect(publishErrorMessage('publish_rate_limited')).toMatch(/Too many/);
     expect(publishErrorMessage('release_not_found')).toMatch(/no longer exists/);
     expect(publishErrorMessage(undefined)).toMatch(/did not work/);
-    expect(publishErrorMessage('canceling statement due to timeout')).toMatch(/did not work/);
+    expect(publishErrorMessage('canceling statement due to timeout')).toMatch(/did not work \(canceling statement due to timeout\)/);
+    expect(publishErrorMessage('DELETE requires a WHERE clause')).toMatch(/DELETE requires a WHERE clause/);
+    expect(publishErrorMessage('x'.repeat(500)).length).toBeLessThan(260);
   });
 });
