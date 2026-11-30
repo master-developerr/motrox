@@ -60,6 +60,7 @@ select public.t_check('keys: this place, everywhere, and page titles are accepte
   and not private.override_ok('g:t:0123456789', 'image', '{"alt":"x"}')
   and not private.override_ok('p:index.html:m:other', 'meta', '{"text":"x"}')
   and not private.override_ok('p:../index.html:t:abcdef0123:0', 'text', '{"text":"x"}')
+  and not private.override_ok('p:a/../b.html:i:abcdef0123:0', 'image', '{"alt":"x"}')
   and not private.override_ok('p:t:t:abcdef0123:0', 'text', '{"text":"x"}')
   and not private.override_ok('p:index.html:t:abcdef0123', 'text', '{"text":"x"}')
   and not private.override_ok('g:t:0123456789', 'text', '[]'));

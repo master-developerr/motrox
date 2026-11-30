@@ -111,7 +111,7 @@ declare
   s jsonb;
   v_max integer;
 begin
-  if p_key !~ '^(g:[tiv]:[0-9a-f]{10}|p:[A-Za-z0-9._/-]{1,112}\.html:[tiv]:[0-9a-f]{10}:[0-9]{1,3}|p:[A-Za-z0-9._/-]{1,112}\.html:m:(title|description|og_title|og_description|tw_title|tw_description))$' then
+  if p_key !~ '^(g:[tiv]:[0-9a-f]{10}|p:[A-Za-z0-9._/-]{1,112}\.html:[tiv]:[0-9a-f]{10}:[0-9]{1,3}|p:[A-Za-z0-9._/-]{1,112}\.html:m:(title|description|og_title|og_description|tw_title|tw_description))$' or p_key ~ '\.\.' then
     return false;
   end if;
   v_letter := case when p_key like 'g:%' then substr(p_key, 3, 1) else substring(p_key from ':([tivm]):') end;

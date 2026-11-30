@@ -88,8 +88,9 @@ select public.t_check('the draft now differs from what is live', public.content_
 
 -- ordering --------------------------------------------------------------------------------------------------------
 select public.t_check('staff put the photos in a new order (every photo listed once)',
-  (select public.reorder_gallery((select array_agg(id order by id desc) from public.gallery_items))::text is not null)
-  and (select id = (select max(id) from public.gallery_items) from public.gallery_items order by position limit 1));
+  (select public.reorder_gallery((select array_agg(id order by id desc) from public.gallery_items))::text is not null));
+select public.t_check('...and the order is saved (the last photo is now first)',
+  (select id = (select max(id) from public.gallery_items) from public.gallery_items order by position limit 1));
 select public.t_check('a list that misses a photo, repeats one or names one that does not exist is refused',
   public.t_error($$select public.reorder_gallery((select array_agg(id) from (select id from public.gallery_items limit 3) s))$$) = 'bad_order'
   and public.t_error($$select public.reorder_gallery(array_fill((select min(id) from public.gallery_items), array[(select count(*)::int from public.gallery_items)]))$$) = 'bad_order'
@@ -147,15 +148,15 @@ select public.t_check('...with captions, hidden photos and layouts as saved',
       and (snapshot -> 'media') ? '11111111-1111-1111-1111-111111111111'
       and jsonb_array_length(snapshot -> 'gallery' -> 'items') = 17
    from public.content_releases where version = 2));
-select public.t_check('owner changes the gallery after publishing, then restores release 1: the starting gallery is back',
-  public.t_rows($$delete from public.gallery_items$$) = 17
-  and (select out_version = 3 from public.restore_release(1))
-  and (select count(*) = 15 from public.gallery_items) and (select count(*) = 4 from public.gallery_categories)
+select public.t_check('owner changes the gallery after publishing', public.t_rows($$delete from public.gallery_items$$) = 17);
+select public.t_check('...and restores release 1', (select out_version = 3 from public.restore_release(1)));
+select public.t_check('...the starting gallery is back',
+  (select count(*) = 15 from public.gallery_items) and (select count(*) = 4 from public.gallery_categories)
   and (select caption = 'Two Motrox technicians working on a car together' from public.gallery_items order by position limit 1)
   and not public.content_has_changes());
-select public.t_check('restoring release 2 brings back the edited gallery (17 photos, in the saved order)',
-  (select out_version = 4 from public.restore_release(2))
-  and (select count(*) = 17 from public.gallery_items)
+select public.t_check('owner restores release 2', (select out_version = 4 from public.restore_release(2)));
+select public.t_check('...the edited gallery is back (17 photos, in the saved order)',
+  (select count(*) = 17 from public.gallery_items)
   and exists (select 1 from public.gallery_items where media = '11111111-1111-1111-1111-111111111111')
   and not public.content_has_changes());
 reset role;
