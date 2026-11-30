@@ -1,0 +1,198 @@
+// Customer reviews (Phase 13, stage 13.4): the home page and the offer page keep their placeholder cards until a review
+// is visible, genuine and set to show there; then the cards are generated, in each page's own markup.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+import { applyRelease } from './apply.mjs';
+import { applyReviews, parseReviews, renderCard, reviewsFor } from './reviews.mjs';
+import { BASELINE } from './settings.mjs';
+import { checkSite } from './seo-guard.mjs';
+import { copySite } from './site-files.mjs';
+import { scan } from './slots.mjs';
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const made = [];
+afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
+
+const PHOTO = '11111111-1111-1111-1111-111111111111';
+const VIDEO = '22222222-2222-2222-2222-222222222222';
+const sha = 'a'.repeat(64);
+const library = new Map([
+  [PHOTO, { kind: 'image', name: 'Customer', files: [{ file: '800w.webp', role: 'image', w: 800, h: 800, bytes: 1, sha256: sha, mime: 'image/webp' }, { file: '1600w.webp', role: 'image', w: 1600, h: 1600, bytes: 1, sha256: sha, mime: 'image/webp' }] }],
+  [VIDEO, { kind: 'video', name: 'Film', files: [{ file: 'video.mp4', role: 'video', bytes: 1, sha256: sha, mime: 'video/mp4' }] }],
+]);
+const review = (over = {}) => ({
+  author: 'Sara K.', car: 'BMW X5', body: 'They found the fault two other garages missed.', rating: 5, review_date: '2026-03-14', source: 'Google',
+  photo_media: null, photo_alt: null, on_home: true, on_offer: true, genuine: true, visible: true, ...over,
+});
+const reviews = (items = [], settings = { google_rating: null, google_review_count: null }) => ({ settings, items });
+const home = read('index.html');
+const offer = read('offer/index.html');
+const cards = (html, cls) => [...html.matchAll(new RegExp(`<article class="review" ${cls}>`, 'g'))].length;
+
+describe('the review cards as they are today', () => {
+  it('both pages have three placeholder cards, and the offer page a rating panel', () => {
+    expect(cards(home, 'data-glow')).toBe(3);
+    expect(cards(offer, 'data-review')).toBe(3);
+    expect(offer).toContain('<b><span class="slot">rating</span></b>');
+    expect(offer).toContain('<span class="slot">review count</span>');
+  });
+  it('are found by the page editor as text managed under Reviews, not as ordinary text', () => {
+    const homeSlots = scan(home, 'index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|customer name/.test(s.text));
+    expect(homeSlots).toHaveLength(6);
+    expect(homeSlots.every((s) => s.reviews)).toBe(true);
+    const offerSlots = scan(offer, 'offer/index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|^rating$|review count/.test(s.text));
+    expect(offerSlots.length).toBeGreaterThanOrEqual(5);
+    expect(offerSlots.every((s) => s.reviews)).toBe(true);
+  });
+  it('the offer page, which has no <body> tag, is now scanned (it found nothing before)', () => {
+    expect(scan(offer, 'offer/index.html').slots.filter((s) => s.kind === 'text').length).toBeGreaterThan(300);
+  });
+});
+
+describe('what a release may carry', () => {
+  it('accepts no reviews, an empty list and a full valid review', () => {
+    expect(parseReviews(undefined)).toBeNull();
+    expect(parseReviews(reviews())).toEqual(reviews());
+    expect(parseReviews(reviews([review({ photo_media: PHOTO, photo_alt: 'Sara with her car' })], { google_rating: 4.9, google_review_count: 212 }))).toBeTruthy();
+  });
+  it('refuses anything else, so nothing wrong is ever published', () => {
+    const bad = (items, settings) => expect(() => parseReviews(reviews(items, settings))).toThrow(/not valid/);
+    bad([review({ author: '' })]);
+    bad([review({ author: '<b>x</b>' })]);
+    bad([review({ body: 'a <script> b' })]);
+    bad([review({ body: 'x'.repeat(601) })]);
+    bad([review({ rating: 0 })]);
+    bad([review({ rating: 6 })]);
+    bad([review({ rating: 4.5 })]);
+    bad([review({ source: 'Yelp' })]);
+    bad([review({ review_date: 'March 2026' })]);
+    bad([review({ photo_media: 'not-an-id' })]);
+    bad([review({ genuine: 'yes' })]);
+    bad(Array.from({ length: 25 }, () => review()));
+    bad([], { google_rating: 4.9, google_review_count: null });
+    bad([], { google_rating: 7, google_review_count: 10 });
+    bad([], { google_rating: 4.9, google_review_count: 0 });
+    expect(() => parseReviews({ settings: null, items: [] })).toThrow();
+    expect(() => parseReviews('x')).toThrow();
+  });
+});
+
+describe('nothing changes until a review is ready to show', () => {
+  it('a release with no reviews builds the identical site, and so does one whose reviews are all hidden, unconfirmed or for the other page', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-rev-'));
+    made.push(dir);
+    copySite(ROOT, dir);
+    const items = [review({ genuine: false }), review({ visible: false }), review({ on_home: false, on_offer: false })];
+    const res = applyRelease(dir, { version: 2, snapshot: { schema: 1, settings: { ...BASELINE }, overrides: {}, reviews: reviews(items), media: {} } });
+    expect(res.changed).toBe(true);
+    for (const f of ['index.html', 'offer/index.html', 'about.html', 'gallery.html']) expect(fs.readFileSync(path.join(dir, f), 'utf8'), f).toBe(read(f));
+  });
+  it('reviews for one page leave the other page alone', () => {
+    const r = reviews([review({ on_offer: false })]);
+    expect(applyReviews(offer, 'offer/index.html', r).html).toBe(offer);
+    expect(applyReviews(home, 'index.html', r).html).not.toBe(home);
+    expect(applyReviews(read('about.html'), 'about.html', r).html).toBe(read('about.html'));
+  });
+  it('shows only reviews that are visible, genuine and set for the page, in the order given', () => {
+    const items = [review({ author: 'A' }), review({ author: 'B', genuine: false }), review({ author: 'C', visible: false }), review({ author: 'D', on_home: false }), review({ author: 'E' })];
+    expect(reviewsFor(reviews(items), 'index.html').map((r) => r.author)).toEqual(['A', 'E']);
+    expect(reviewsFor(reviews(items), 'offer/index.html').map((r) => r.author)).toEqual(['A', 'D', 'E']); // D is set for the offer page only
+    expect(reviewsFor(reviews(items), 'about.html')).toEqual([]);
+  });
+});
+
+describe('the home page', () => {
+  it('replaces the placeholder cards with the real ones, in the page\'s own markup, and nothing else', () => {
+    const out = applyReviews(home, 'index.html', reviews([review(), review({ author: 'Omar', car: null, rating: 4, body: 'Honest and fast.' })])).html;
+    expect(cards(out, 'data-glow')).toBe(2);
+    expect(out).not.toContain('selected Google review');
+    expect(out).toContain('<blockquote>They found the fault two other garages missed.</blockquote>');
+    expect(out).toContain('<span>Sara K., BMW X5<small class="rv-src">Google review, March 2026</small></span><span class="stars" role="img" aria-label="5 stars">');
+    expect(out).toContain('<span>Omar<small class="rv-src">Google review, March 2026</small></span><span class="stars" role="img" aria-label="4 stars">');
+    expect((out.match(/<use href="#i-star"\/>/g) ?? []).length - (home.match(/<use href="#i-star"\/>/g) ?? []).length).toBe(5 + 4 - 15);
+    // everything before the row of cards and after it is untouched (apart from the few lines of style added to the head)
+    expect(out).toContain('<style id="rv-extra">');
+    const clean = out.replace(/<style id="rv-extra">[^<]*<\/style>/, '');
+    const open = home.indexOf('<div class="reviews x-swipe"');
+    const close = home.indexOf('</div>', open);
+    expect(clean.startsWith(home.slice(0, open))).toBe(true);
+    expect(clean.endsWith(home.slice(close))).toBe(true);
+  });
+  it('writes a photo as a small round picture beside the name', () => {
+    const r = applyReviews(home, 'index.html', reviews([review({ photo_media: PHOTO, photo_alt: 'Sara with her car' })]), library);
+    expect(r.html).toContain('<span class="rv-who"><img class="rv-photo" src="assets/cms/11111111-1111-1111-1111-111111111111/800w.webp" alt="Sara with her car" width="44" height="44" loading="lazy" decoding="async">');
+    expect([...r.usedMedia]).toEqual([PHOTO]);
+  });
+  it('escapes what staff typed and never lets markup through', () => {
+    const out = applyReviews(home, 'index.html', reviews([review({ author: 'A & B', car: "Audi A4 & Q7's", body: 'Fast & fair, 5 > 3? "yes"' })])).html;
+    expect(out).toContain('A &amp; B, Audi A4 &amp; Q7\'s');
+    expect(out).toContain('<blockquote>Fast &amp; fair, 5 &gt; 3? "yes"</blockquote>');
+  });
+  it('a single star reads "1 star"', () => {
+    expect(renderCard(review({ rating: 1 }), false, library, 'index.html')).toContain('aria-label="1 star"');
+  });
+});
+
+describe('the offer page', () => {
+  it('writes cards in the offer page\'s markup (a middle dot between name and car, hidden stars, one per line)', () => {
+    const out = applyReviews(offer, 'offer/index.html', reviews([review(), review({ author: 'Omar', car: null })])).html;
+    expect(cards(out, 'data-review')).toBe(2);
+    expect(out).toContain('<footer><span>Sara K. · BMW X5<small class="rv-src">Google review, March 2026</small></span><span class="stars" aria-hidden="true"><svg><use href="#i-star"/></svg>');
+    expect(out).toContain('<div class="review-row x-swipe">\n        <article class="review" data-review>');
+    expect(out).not.toContain('selected Google review');
+  });
+  it('a photo path starts with ../ because the offer page is in a folder', () => {
+    const out = applyReviews(offer, 'offer/index.html', reviews([review({ photo_media: PHOTO, photo_alt: '' })]), library).html;
+    expect(out).toContain('src="../assets/cms/11111111-1111-1111-1111-111111111111/800w.webp"');
+  });
+  it('fills the rating panel when both numbers are set, with or without reviews', () => {
+    const both = applyReviews(offer, 'offer/index.html', reviews([], { google_rating: 4.9, google_review_count: 212 })).html;
+    expect(both).toContain('<b>4.9</b>');
+    expect(both).toContain('Google rating from 212 reviews');
+    expect(both).not.toContain('<span class="slot">rating</span>');
+    expect(cards(both, 'data-review')).toBe(3); // the placeholder cards stay until a review is ready
+    expect(applyReviews(offer, 'offer/index.html', reviews([], { google_rating: 5, google_review_count: 7 })).html).toContain('<b>5.0</b>');
+  });
+  it('never writes rating markup for search engines (DEC-18)', () => {
+    const out = applyReviews(offer, 'offer/index.html', reviews([review()], { google_rating: 4.9, google_review_count: 212 })).html;
+    for (const word of ['AggregateRating', 'ratingValue', 'reviewCount', 'itemprop', 'schema.org/Review']) {
+      expect((out.match(new RegExp(word, 'g')) ?? []).length, word).toBe((offer.match(new RegExp(word, 'g')) ?? []).length);
+    }
+    const h = applyReviews(home, 'index.html', reviews([review()])).html;
+    expect((h.match(/AggregateRating|ratingValue/g) ?? []).length).toBe((home.match(/AggregateRating|ratingValue/g) ?? []).length);
+  });
+});
+
+describe('a release that cannot be built stops the build', () => {
+  it('a missing, wrong-kind or lost photo', () => {
+    expect(() => applyReviews(home, 'index.html', reviews([review({ photo_media: PHOTO })]), new Map())).toThrow(/missing from the release/);
+    expect(() => applyReviews(home, 'index.html', reviews([review({ photo_media: VIDEO })]), library)).toThrow(/not a photo/);
+  });
+  it('a page whose review row has moved', () => {
+    expect(() => applyReviews(home.replace('class="reviews x-swipe"', 'class="reviews"'), 'index.html', reviews([review()]))).toThrow(/not where the build expects/);
+    expect(() => applyReviews(offer.replace('<b><span class="slot">rating</span></b>', ''), 'offer/index.html', reviews([], { google_rating: 4, google_review_count: 3 }))).toThrow(/rating panel/);
+  });
+});
+
+describe('a built page with reviews passes the SEO check', () => {
+  it('both pages, with reviews, photos and a rating, still have one h1, alt text, working links and images', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-rev2-'));
+    made.push(dir);
+    copySite(ROOT, dir);
+    const snapshotMedia = { [PHOTO]: library.get(PHOTO) };
+    applyRelease(dir, {
+      version: 2,
+      snapshot: { schema: 1, settings: { ...BASELINE }, overrides: {}, media: snapshotMedia, reviews: reviews([review({ photo_media: PHOTO, photo_alt: 'Sara with her car' }), review({ author: 'Omar' })], { google_rating: 4.9, google_review_count: 212 }) },
+    });
+    // the photo file would be copied in by the build's media step; put a stand-in there so the link check can see it
+    const dst = path.join(dir, 'assets', 'cms', PHOTO);
+    fs.mkdirSync(dst, { recursive: true });
+    fs.writeFileSync(path.join(dst, '800w.webp'), 'x');
+    fs.writeFileSync(path.join(dst, '1600w.webp'), 'x');
+    expect(checkSite(dir).errors).toEqual([]);
+  });
+});

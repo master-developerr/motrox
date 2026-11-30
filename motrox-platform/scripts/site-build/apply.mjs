@@ -9,6 +9,7 @@ import { BASELINE, validateSettings, digitsOf, dashedOf } from './settings.mjs';
 import { formatHours, schemaHours, pyJson } from './hours.mjs';
 import { buildBlog, parseBlog, renderSitemap } from './blog.mjs';
 import { applyGallery, parseGallery } from './gallery.mjs';
+import { applyReviews, parseReviews, PAGES as REVIEW_PAGES } from './reviews.mjs';
 import { parseMedia, parseOverrides } from './overrides.mjs';
 import { applyOverrides } from './slots.mjs';
 
@@ -131,10 +132,11 @@ export function applyRelease(dir, release) {
   const media = parseMedia(release.snapshot.media);
   const gallery = parseGallery(release.snapshot.gallery);
   const blog = parseBlog(release.snapshot.blog);
+  const reviews = parseReviews(release.snapshot.reviews);
   const counts = {};
   const orphans = [];
   const usedMedia = new Set();
-  if (planIsEmpty(plan) && overrides.size === 0 && !gallery && !blog) return { changed: false, counts, orphans, usedMedia };
+  if (planIsEmpty(plan) && overrides.size === 0 && !gallery && !blog && !reviews) return { changed: false, counts, orphans, usedMedia };
 
   // 0. the gallery page's photo grid and filter buttons, generated from the gallery data
   if (gallery) {
@@ -162,6 +164,17 @@ export function applyRelease(dir, release) {
     const nextMap = renderSitemap(sitemap, built.posts);
     if (nextMap !== sitemap) fs.writeFileSync(path.join(dir, 'sitemap.xml'), nextMap);
     for (const id of built.usedMedia) usedMedia.add(id);
+  }
+
+  // 0c. customer reviews on the home page and the offer page (left untouched until a review is visible, genuine and set to show)
+  if (reviews) {
+    for (const rel of Object.keys(REVIEW_PAGES)) {
+      const file = path.join(dir, rel);
+      const before = fs.readFileSync(file, 'utf8');
+      const res = applyReviews(before, rel, reviews, media);
+      for (const id of res.usedMedia) usedMedia.add(id);
+      if (res.html !== before) fs.writeFileSync(file, res.html);
+    }
   }
 
   // 1. staff edits to text, photos and titles (found by what the page says today)

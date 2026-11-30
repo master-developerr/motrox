@@ -84,7 +84,7 @@ export function TextCard({ slot, store, onDraft }: { slot: TextSlot; store: Stor
       <li className="rounded-xl border border-concrete bg-paper p-4 text-sm">
         <span className="text-xs uppercase tracking-wide text-gunmetal">{slot.label}</span>
         <p className="mt-1">{slot.text}</p>
-        <p className="mt-1 text-gunmetal">{slot.managed === 'gallery' ? <>Changed under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</> : slot.managed === 'blog' ? <>Changed under <Link to="/content/blog" className="font-medium text-red hover:underline">Blog</Link>.</> : <>Changed under <Link to="/content/site" className="font-medium text-red hover:underline">Site details</Link>, so it stays the same on every page.</>}</p>
+        <p className="mt-1 text-gunmetal">{slot.managed === 'gallery' ? <>Changed under <Link to="/content/gallery" className="font-medium text-red hover:underline">Gallery</Link>.</> : slot.managed === 'blog' ? <>Changed under <Link to="/content/blog" className="font-medium text-red hover:underline">Blog</Link>.</> : slot.managed === 'reviews' ? <>Changed under <Link to="/content/reviews" className="font-medium text-red hover:underline">Reviews</Link>.</> : <>Changed under <Link to="/content/site" className="font-medium text-red hover:underline">Site details</Link>, so it stays the same on every page.</>}</p>
       </li>
     );
   }

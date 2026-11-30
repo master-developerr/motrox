@@ -122,6 +122,7 @@ function ContentScreen({ me }: { me: Identity }) {
               <li><Link to="/content/media" className="text-red hover:underline">Photo library: every photo on the website, and uploads →</Link></li>
               <li><Link to="/content/gallery" className="text-red hover:underline">Gallery: add, caption, reorder and hide photos →</Link></li>
               <li><Link to="/content/blog" className="text-red hover:underline">Blog: write and publish articles →</Link></li>
+              <li><Link to="/content/reviews" className="text-red hover:underline">Reviews: customer reviews for the home page and the offer page →</Link></li>
               <li><Link to="/content/site" className="text-red hover:underline">Site details: phone, WhatsApp, email, address, hours, company →</Link></li>
             </ul>
           </CardContent>

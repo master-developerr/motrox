@@ -24,6 +24,7 @@ import { MfaChallenge } from './pages/MfaChallenge';
 import { MfaEnroll } from './pages/MfaEnroll';
 import { NoAccess } from './pages/NoAccess';
 import { Requests } from './pages/Requests';
+import { Reviews } from './pages/Reviews';
 import { SiteSettings } from './pages/SiteSettings';
 import { SetPassword } from './pages/SetPassword';
 import { Team } from './pages/Team';
@@ -60,6 +61,7 @@ export default function App() {
           <Route path="/content/media" element={<Media />} />
           <Route path="/content/gallery" element={<Gallery />} />
           <Route path="/content/blog" element={<Blog />} />
+          <Route path="/content/reviews" element={<Reviews />} />
           <Route path="/content/blog/:id" element={<BlogEditor />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/integrations" element={<Integrations />} />
