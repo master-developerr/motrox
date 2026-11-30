@@ -146,3 +146,13 @@ jobs:
           else
             echo "::notice::Migration 016 is not applied to the database yet, so the blog tests were skipped."
           fi
+      - name: System, retention and export tests (skipped until migration 017 is applied)
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regclass('public.system_heartbeats') is not null")" = "t" ]; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/system.sql
+          else
+            echo "::notice::Migration 017 is not applied to the database yet, so the system tests were skipped."
+          fi

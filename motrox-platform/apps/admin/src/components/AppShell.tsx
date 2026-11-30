@@ -60,6 +60,7 @@ export function AppShell({ identity, children }: { identity: Identity; children:
               <NavLink to="/content" className={link}>Content</NavLink>
               <NavLink to="/team" className={link}>Team</NavLink>
               {isOwner ? <NavLink to="/integrations" className={link}>Integrations</NavLink> : null}
+              {isOwner ? <NavLink to="/system" className={() => link({ isActive: pathname.startsWith('/system') || pathname.startsWith('/export') })}>System</NavLink> : null}
               <NavLink to="/activity" className={link}>Activity</NavLink>
             </nav>
           </div>

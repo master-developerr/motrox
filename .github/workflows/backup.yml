@@ -79,6 +79,12 @@ jobs:
         env:
           HC: ${{ secrets.HC_BACKUP_URL }}
         run: '[ -z "$HC" ] || curl -fsS -m 15 --retry 3 "$HC" > /dev/null'
+      - name: Record that the backup ran (for the System screen)
+        if: steps.cfg.outputs.run == 'true' && success()
+        continue-on-error: true
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -qAt -c "select public.record_heartbeat('backup', jsonb_build_object('source', 'github'))" > /dev/null
       - name: Tell Healthchecks it failed
         if: failure()
         env:

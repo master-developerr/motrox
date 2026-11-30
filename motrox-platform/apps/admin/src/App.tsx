@@ -8,6 +8,7 @@ import { Activity } from './pages/Activity';
 import { Blog } from './pages/Blog';
 import { BlogEditor } from './pages/BlogEditor';
 import { Content } from './pages/Content';
+import { Export } from './pages/Export';
 import { Dashboard } from './pages/Dashboard';
 import { Gallery } from './pages/Gallery';
 import { Integrations } from './pages/Integrations';
@@ -26,6 +27,7 @@ import { NoAccess } from './pages/NoAccess';
 import { Requests } from './pages/Requests';
 import { SiteSettings } from './pages/SiteSettings';
 import { SetPassword } from './pages/SetPassword';
+import { System } from './pages/System';
 import { Team } from './pages/Team';
 import { Unfinished } from './pages/Unfinished';
 
@@ -65,6 +67,8 @@ export default function App() {
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/integrations/guide" element={<IntegrationsGuide />} />
           <Route path="/team" element={<Team />} />
+          <Route path="/system" element={<System />} />
+          <Route path="/export" element={<Export />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Refine>

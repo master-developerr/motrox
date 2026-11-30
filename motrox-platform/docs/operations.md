@@ -126,3 +126,29 @@ The `public` schema (enquiries, staff, access requests, invites, activity log), 
 ## Idle test (Phase 8 exit check)
 
 Leave the dev project untouched for 8 days with the daily keep-alive running. Supabase pauses free projects after 7 days without activity; if the admin still loads on day 8 and the keepalive check in Healthchecks.io shows eight green days, the keep-alive works.
+
+## System screen, removing old data, and export (Phase 17)
+
+**Admin, System** (owners only) shows whether the background jobs ran on time, how full the database is against the free 500 MB, the counts that need a look (bot check not passed, possible duplicates, CRM deliveries failed), who has signed in, and the rules for removing old data. **Export enquiries (CSV)** is linked from it.
+
+### The three heartbeats
+| Job | Recorded by | On time means |
+| --- | --- | --- |
+| Keep-alive | the Worker's daily timer (07:17 Dubai), with the Worker version | within 26 hours |
+| Backup | the weekly backup workflow (a last step that cannot fail the backup) | within 8 days |
+| Old-data clean-up | the same daily timer, after the keep-alive | within 26 hours |
+
+"Late: check it" does not replace the Healthchecks.io emails; it is the same signal in the admin. If keep-alive is late: open the Worker's logs (`wrangler tail`) and check the database is reachable. If backup is late: Actions, Weekly backup, read the last run. If the clean-up is late but keep-alive is on time: the retention function failed; run `select * from retention_runs order by id desc limit 3;` in the SQL Editor.
+
+### Removing old data
+- Defaults: unfinished entries **30 days**, enquiries **24 months**, CRM events and deliveries **30 days**. Deletion is **off** until an owner switches it on in System; while off, the daily job only counts what it would remove (and the System screen shows the count).
+- When on, each day removes at most 5,000 of each kind, oldest first: CRM events (their delivery records go with them), then unfinished entries, then enquiries. It cannot be undone; the backups are weekly, so do not switch it on without having decided the periods (B8).
+- "Check what would be removed now" counts without removing. Every run is listed under Recent runs.
+- Changing the rules is written to the Activity log. Only an owner with a two-factor sign-in can change them (enforced in the database).
+- Retargeting list exports (Google Customer Match, Meta custom audiences) are **not** built: they need the consent decision for live capture (B9) first.
+
+### Export
+Owners choose two Dubai dates and download a CSV (opens in Excel or Google Sheets) of the enquiries received in that range, up to 50,000. Every export is written to the Activity log (who, the dates, how many; never the customers' details). Cells that start with `=`, `+`, `-` or `@` are written as text so a spreadsheet never runs a formula a customer typed. The file holds personal data: keep it safe and delete it when done.
+
+### Who has signed in
+System lists each person's last sign-in (names only). Role changes, approvals and removals are in Activity, which can be narrowed by person, area and what happened.
