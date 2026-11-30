@@ -4,6 +4,11 @@
 
 begin;
 
+-- The database may hold real work (published releases, draft edits). This test starts from the starting point:
+-- release 1 only and no draft edits. It all happens inside this transaction, which is rolled back at the end.
+delete from public.content_overrides where true;
+delete from public.content_releases where version > 1;
+
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000a1', 'owner@test.invalid'),
   ('00000000-0000-0000-0000-0000000000a2', 'staff@test.invalid');

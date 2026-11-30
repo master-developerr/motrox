@@ -4,6 +4,11 @@
 
 begin;
 
+-- The database may hold real work (published releases, draft edits). This test starts from the starting point:
+-- release 1 only and no draft edits. It all happens inside this transaction, which is rolled back at the end.
+delete from public.content_overrides where true;
+delete from public.content_releases where version > 1;
+
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000f1', 'owner@test.invalid'),
   ('00000000-0000-0000-0000-0000000000f2', 'staff@test.invalid');
@@ -73,7 +78,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select public.t_check('staff cannot add or change library rows themselves', public.t_denied($$select public.add_media(gen_random_uuid(), 'image', 'x', null, 1, 1, '[]'::jsonb, 1, null)$$)
   and public.t_denied($$insert into public.media (kind, name, files, bytes) values ('image', 'x', '[]', 1)$$)
   and public.t_denied($$update public.media set name = 'renamed'$$) and public.t_denied($$delete from public.media$$));
-select public.t_check('staff see the library, and who may upload', (select count(*) = 2 from public.media) and public.content_can_upload());
+select public.t_check('staff see the library, and who may upload', (select count(*) = 2 from public.media where id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222')) and public.content_can_upload());
 reset role;
 
 set local role authenticated;
@@ -122,7 +127,7 @@ select public.t_check('owner removes the edits; the files can now be archived',
   and (select public.archive_media('11111111-1111-1111-1111-111111111111')::text is not null));
 select public.t_check('an archived file is hidden from the library list but the row stays',
   (select archived_at is not null from public.media where id = '11111111-1111-1111-1111-111111111111')
-  and (select count(*) = 2 from public.media));
+  and (select count(*) = 2 from public.media where id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222')));
 select public.t_check('restoring the release works even though a file was archived', (select out_version = 3 from public.restore_release(2)));
 select public.t_check('...and brings the edits back', (select count(*) = 2 from public.content_overrides));
 select public.t_check('a release can be made after the restore', (select out_version = 4 from public.publish_release('after restore')));
