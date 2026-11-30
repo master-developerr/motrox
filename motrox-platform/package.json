@@ -9,6 +9,7 @@
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check:secrets": "node scripts/check-secrets.mjs",
+    "slots": "node scripts/build-slots-manifest.mjs",
     "check": "npm run check:secrets && npm run typecheck && npm test"
   },
   "devDependencies": {

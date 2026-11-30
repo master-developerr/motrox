@@ -85,7 +85,7 @@ function ContentScreen({ me }: { me: Identity }) {
       <div>
         <h1 className="text-3xl">Content</h1>
         <p className="mt-1 max-w-3xl text-gunmetal">
-          Staff change the website’s details as drafts; an owner presses Publish; the website is rebuilt and goes live. Every publish is a numbered release you can go back to.
+          Staff change the website’s photos, text and details as drafts; an owner presses Publish; the website is rebuilt and goes live. Every publish is a numbered release you can go back to.
         </p>
       </div>
 
@@ -116,7 +116,11 @@ function ContentScreen({ me }: { me: Identity }) {
             <p className={hasChanges ? 'font-medium text-amber-900' : 'text-gunmetal'}>
               {hasChanges ? 'There are saved changes that are not published yet.' : 'There are no unpublished changes.'}
             </p>
-            <Link to="/content/site" className="inline-block font-medium text-red hover:underline">Edit site details (phone, WhatsApp, email, address, hours, company) →</Link>
+            <ul className="space-y-1 font-medium">
+              <li><Link to="/content/pages" className="text-red hover:underline">Pages: change photos, descriptions, text, titles →</Link></li>
+              <li><Link to="/content/media" className="text-red hover:underline">Photo library: every photo on the website →</Link></li>
+              <li><Link to="/content/site" className="text-red hover:underline">Site details: phone, WhatsApp, email, address, hours, company →</Link></li>
+            </ul>
           </CardContent>
         </Card>
 
@@ -177,6 +181,7 @@ function ContentScreen({ me }: { me: Identity }) {
                     <td className="px-3 py-3">
                       <Badge className={cn('normal-case', STATE_STYLE[r.deploy_state])} title={stateHint(r.deploy_state)}>{STATE_LABEL[r.deploy_state]}</Badge>
                       {r.deploy_message && r.deploy_state === 'failed' ? <span className="mt-1 block max-w-xs text-xs text-red-deep">{r.deploy_message}</span> : null}
+                      {r.deploy_message && r.deploy_state === 'ready' ? <span className="mt-1 block max-w-xs text-xs text-amber-900">{r.deploy_message}</span> : null}
                     </td>
                     {isOwner ? (
                       <td className="px-5 py-3">

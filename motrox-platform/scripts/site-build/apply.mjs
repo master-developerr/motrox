@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { BASELINE, validateSettings, digitsOf, dashedOf } from './settings.mjs';
 import { formatHours, schemaHours, pyJson } from './hours.mjs';
+import { parseOverrides } from './overrides.mjs';
+import { applyOverrides } from './slots.mjs';
 
 /** Files whose text may carry site details. Everything else is copied untouched. */
 export const isTextTarget = (rel) => rel.endsWith('.html') || rel === 'llms.txt' || rel === 'assets/js/site.js';
@@ -123,26 +125,45 @@ export function applyRelease(dir, release) {
     throw new Error('The release is not in a format this build understands (expected snapshot schema 1).');
   }
   const plan = buildPlan(release.snapshot.settings);
+  const overrides = parseOverrides(release.snapshot.overrides);
   const counts = {};
-  if (planIsEmpty(plan)) return { changed: false, counts };
+  const orphans = [];
+  if (planIsEmpty(plan) && overrides.size === 0) return { changed: false, counts, orphans };
 
-  for (const rel of listFiles(dir)) {
-    if (!isTextTarget(rel)) continue;
-    const file = path.join(dir, rel);
-    const before = fs.readFileSync(file, 'utf8');
-    const after = transformText(rel, before, plan, counts);
-    if (after !== before) fs.writeFileSync(file, after);
+  // 1. staff edits to text, photos and titles (found by what the page says today)
+  const removed = {};
+  if (overrides.size > 0) {
+    const used = new Set();
+    for (const rel of listFiles(dir).filter((f) => f.endsWith('.html'))) {
+      const file = path.join(dir, rel);
+      const before = fs.readFileSync(file, 'utf8');
+      const res = applyOverrides(before, rel, overrides);
+      for (const k of res.matched) used.add(k);
+      for (const [k, n] of Object.entries(res.removed)) removed[k] = (removed[k] ?? 0) + n;
+      if (res.html !== before) fs.writeFileSync(file, res.html);
+    }
+    for (const key of overrides.keys()) if (!used.has(key)) orphans.push(key);
   }
 
-  const problems = [];
-  for (const key of expectedKeys(plan)) {
-    const found = counts[key] ?? 0;
-    if (found < EXPECTED_MIN[key]) {
-      problems.push(`${key}: found in ${found} places, expected at least ${EXPECTED_MIN[key]}`);
+  // 2. site-wide details (phone, WhatsApp, email, address, hours, company)
+  if (!planIsEmpty(plan)) {
+    for (const rel of listFiles(dir)) {
+      if (!isTextTarget(rel)) continue;
+      const file = path.join(dir, rel);
+      const before = fs.readFileSync(file, 'utf8');
+      const after = transformText(rel, before, plan, counts);
+      if (after !== before) fs.writeFileSync(file, after);
+    }
+
+    const problems = [];
+    for (const key of expectedKeys(plan)) {
+      const found = counts[key] ?? 0;
+      const floor = EXPECTED_MIN[key] - (removed[key] ?? 0);
+      if (found < floor) problems.push(`${key}: found in ${found} places, expected at least ${floor}`);
+    }
+    if (problems.length) {
+      throw new Error('The pages no longer match the starting content, so nothing was published (' + problems.join('; ') + ').');
     }
   }
-  if (problems.length) {
-    throw new Error('The pages no longer match the starting content, so nothing was published (' + problems.join('; ') + ').');
-  }
-  return { changed: true, counts };
+  return { changed: true, counts, orphans, edits: overrides.size };
 }
