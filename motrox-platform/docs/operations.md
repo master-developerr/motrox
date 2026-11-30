@@ -6,8 +6,8 @@ What keeps the platform running, how you find out when it stops, and how to get 
 |---|---|---|---|
 | Keep-alive (reads the database so the free project never pauses) | Cloudflare Worker cron | daily 07:17 Dubai | Healthchecks.io emails you if the ping stops |
 | Uptime check of `/api/v1/health` (reads the database) | UptimeRobot | every 5 minutes | UptimeRobot emails you |
-| Encrypted database backup (each kept 7 days, then deleted automatically) | GitHub Actions `Daily backup` | daily 06:40 Dubai | Healthchecks.io, plus GitHub emails the repo owner |
-| Backup freshness check | GitHub Actions `Monthly backup check` | 1st of the month | Healthchecks.io, plus GitHub email |
+| Encrypted database backup to a private Cloudflare R2 bucket (one kept; the previous one is deleted after the new one is checked) | GitHub Actions `Weekly backup` | Sundays 06:40 Dubai | Healthchecks.io, plus GitHub emails the repo owner |
+| Backup check (is it in the bucket, recent, the only one, a real encrypted file) | GitHub Actions `Monthly backup check` | 1st of the month | Healthchecks.io, plus GitHub email |
 | Backup tooling proof (dump, encrypt, restore, compare) | GitHub Actions `Platform CI`, job `backup-selftest` | every code change, weekly | the CI result |
 | Row-security tests against the database | GitHub Actions `Platform CI`, job `database-tests` | every code change | the CI result |
 | Dependency audit and Dependabot pull requests | GitHub | weekly | the CI result, pull requests |
@@ -20,6 +20,10 @@ Nothing here goes in the repository (it is public). Add them under GitHub, Setti
 |---|---|---|
 | `SUPABASE_DB_URL` | GitHub | Session pooler connection string. Used by backups and database tests. |
 | `AGE_PUBLIC_KEY` | GitHub | The **public** half of the backup key (`age1...`). Safe to leak; useless for decrypting. |
+| `BACKUP_S3_ENDPOINT` | GitHub | Where the backups are stored. For R2: `https://<your Cloudflare account id>.r2.cloudflarestorage.com`. |
+| `BACKUP_S3_BUCKET` | GitHub | The private bucket name: `motrox-backups`. |
+| `BACKUP_S3_ACCESS_KEY_ID` | GitHub | The R2 access key made for that one bucket (see below). |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | GitHub | Its secret. Shown once by Cloudflare. |
 | `HC_BACKUP_URL` | GitHub | Healthchecks.io address for the backup check. |
 | `HC_VERIFY_URL` | GitHub | Healthchecks.io address for the monthly check. |
 | `HEALTHCHECK_KEEPALIVE_URL` | Worker secret | Healthchecks.io address for the keep-alive. |
@@ -39,7 +43,7 @@ It prints `Public key: age1...`. Put that line in the GitHub secret `AGE_PUBLIC_
 Create three checks (free plan allows 20) with the email that should get alerts:
 
 1. **keepalive**: period 1 day, grace 3 hours. Copy its ping address into the Worker: `npx wrangler secret put HEALTHCHECK_KEEPALIVE_URL` (from `apps/api`).
-2. **backup**: period 1 day, grace 3 hours. Ping address into GitHub secret `HC_BACKUP_URL`.
+2. **backup**: period 7 days, grace 1 day. Ping address into GitHub secret `HC_BACKUP_URL`.
 3. **backup-monthly**: period 1 month, grace 1 day. Ping address into GitHub secret `HC_VERIFY_URL`.
 
 ## UptimeRobot setup
@@ -51,14 +55,14 @@ New monitor, type HTTP(s), URL `https://motrox-api.motrox-api.workers.dev/api/v1
 Do each once, and confirm the email arrives:
 
 - **Keep-alive:** in Healthchecks.io open the keepalive check, set its period to 1 minute and its grace time to 1 minute, wait for the "down" email (the real keep-alive only pings once a day), then set the real values back.
-- **Backup failure:** in GitHub, Actions, **Daily backup**, Run workflow (it runs immediately). To force a failure, temporarily change the `SUPABASE_DB_URL` secret to a wrong password, run, confirm the "failed" email from Healthchecks.io and GitHub, then restore the real value and run again to confirm success.
+- **Backup failure:** in GitHub, Actions, **Weekly backup**, Run workflow (it runs immediately). To force a failure, temporarily change the `SUPABASE_DB_URL` secret to a wrong password, run, confirm the "failed" email from Healthchecks.io and GitHub, then restore the real value and run again to confirm success.
 - **Uptime:** in UptimeRobot, edit the monitor URL to a path that returns an error, wait for the email, then change it back.
 
 ## Restore drill (do this once now, then every few months)
 
 The point: prove a backup can really be opened and rebuilt, before you need it.
 
-1. Download a backup: GitHub, Actions, **Daily backup**, a finished run, **Artifacts**, `db-backup-...`. Unzip it to get `motrox-....dump.age`.
+1. Download the backup: Cloudflare dashboard, R2, bucket `motrox-backups`, folder `weekly`, the one file `motrox-....dump.age`, Download.
 2. Make an empty scratch database. Easiest options: a free Neon or Supabase project made only for this drill, or a local PostgreSQL 17. Never use the live project as the target: `restore.sh` refuses any database that already has tables, and any Supabase address unless you set `I_AM_USING_A_SCRATCH_PROJECT=yes`.
 3. Install the tools: PostgreSQL 17 client (`psql`, `pg_restore`) and `age`.
 4. Run:
@@ -88,32 +92,36 @@ The `public` schema (enquiries, staff, access requests, invites, activity log), 
 2. Restore the data into it from the newest backup (ask for help; this is a data-only restore of the `public` tables and `auth.users`).
 3. Re-set Auth settings (Google provider, redirect URLs, password length), the Worker secrets, and the Vercel variables with the new project's URL and keys.
 
-## About the backup artifacts
+## Where backups live, how long they are kept, and moving them
 
-GitHub Actions artifacts of a public repository can be downloaded by any signed-in GitHub user. The backup files are encrypted with your public key, so they are unreadable without your private key. That is strong, but not the same as private: it is the interim arrangement until backups move to a private Cloudflare R2 bucket (Phase 14). Making the repository private would remove this exposure and is worth doing once the website source no longer needs to be public.
+**Rule (your decision, Nov 29): one backup a week, and the previous one is deleted.** Every Sunday the `Weekly backup` job makes a new encrypted file, uploads it to the private R2 bucket `motrox-backups` (folder `weekly`), checks that the stored file is the same size as the one it sent, and **only then** deletes the older one. So the bucket holds one backup, normally under a week old, and a failed or damaged upload never costs you the backup you already have. If a run fails, the old backup stays and Healthchecks.io emails you.
 
-## How long backups are kept, where they live, and moving them
+- **The bucket is private.** Public access is off. Only the key you create below can read or write it. The files are also encrypted with your public key, so they cannot be opened without your private key.
+- **No lifecycle rule on the bucket, on purpose.** A "delete after N days" rule would delete your only backup if one weekly run failed. The job does the clean-up itself, after the new backup is proven. It only ever deletes files named `motrox-*.dump.age` inside the `weekly` folder.
+- **What one a week means:** you can go back to the last Sunday, not to any day. Data entered since the last Sunday is not in the backup. If you want a shorter gap, say so (the job can run daily and still keep only one file).
+- **Run it now:** GitHub, Actions, **Weekly backup**, Run workflow. A manual run replaces the previous backup the same way.
+- **Later, a hosting provider:** the backup is one encrypted file made by `scripts/backup.sh`, uploaded by `scripts/backup-upload.sh` using the standard S3 protocol, and restored by `scripts/restore.sh` from wherever it is. Moving means changing the four `BACKUP_S3_*` secrets, nothing else.
 
-**Rule: a backup is kept for 7 days and then deleted automatically.** A new one is made every day, so at any moment you hold the last 7 days. Anything older is gone, on purpose.
+### Create the R2 access key (once, about two minutes, in the Cloudflare dashboard)
 
-- **Today:** the encrypted file is a GitHub Actions artifact with a 7-day retention (`retention-days: 7` in `.github/workflows/backup.yml`). GitHub deletes it by itself.
-- **Next (Phase 14):** a private Cloudflare R2 bucket. A **lifecycle rule** on the bucket deletes objects older than 7 days, so nothing in the code has to clean up. R2 speaks the standard S3 protocol.
-- **Later, a hosting provider:** possible without redesign. The backup is one encrypted file made by `scripts/backup.sh`; nothing about it belongs to GitHub or Cloudflare, and `scripts/restore.sh` restores it from wherever you put it. Only the **upload step** and its credentials change.
+1. Cloudflare dashboard, **R2 Object Storage**, **Manage API tokens** (on the R2 overview page), **Create API token**.
+2. Name: `motrox-backup-github`. Permission: **Object Read & Write**. Under **Specify bucket(s)**, pick **only** `motrox-backups`. TTL: forever (or a year, and put a reminder in your calendar). Create.
+3. Cloudflare shows the **Access Key ID** and **Secret Access Key** once. Copy them straight into the GitHub secrets `BACKUP_S3_ACCESS_KEY_ID` and `BACKUP_S3_SECRET_ACCESS_KEY`. Do not paste them into chat. The page also shows the S3 address (`https://<account id>.r2.cloudflarestorage.com`): that goes into `BACKUP_S3_ENDPOINT`. `BACKUP_S3_BUCKET` is `motrox-backups`.
+4. Then run **Weekly backup** once by hand and check that the file appears in the bucket.
 
 ### Moving the backups to another place (for example your hosting provider)
 
-1. On the new place, make a private folder or bucket and switch on automatic deletion after 7 days (or add a small cleanup job if the provider has none).
-2. Add its address and credentials as GitHub secrets (never in the repository).
-3. Change the upload step in `.github/workflows/backup.yml` to send the file there (any S3-compatible address, SFTP or rsync works).
-4. Run `Daily backup` once by hand. Download that file from the new place and do the **Restore drill** above from it. Only a backup you have restored counts.
-5. Let both places run side by side for 7 days, then turn the old upload off and delete the old files.
-6. Update the Healthchecks check if the schedule changed, and the table above.
+1. On the new place, make a private bucket or folder that speaks the S3 protocol, and an access key limited to it.
+2. Replace the four `BACKUP_S3_*` GitHub secrets with the new address, bucket and key.
+3. Run `Weekly backup` by hand. Download that file from the new place and do the **Restore drill** above from it. Only a backup you have restored counts.
+4. Delete the old bucket's file and revoke its key. The monthly check and the weekly job use the same four secrets, so they follow automatically.
+5. If the new place is not S3-compatible (SFTP, rsync), only `scripts/backup-upload.sh` needs rewriting; its tests show what it must do: upload, confirm the size, then delete the older file.
 
-### What 7 days means in practice
+### What one backup a week means in practice
 
-- You can go back to any day in the last week. A mistake noticed after 8 days cannot be undone from a backup.
-- If a backup fails, you have until the oldest one expires to fix it. The Healthchecks alert tells you the same day.
-- The backup encryption key (the private half, kept offline) must outlive the backups: without it none of them can be opened.
+- If a backup fails, the previous one stays and you are emailed. You have up to a week of exposure while you fix it, so do not ignore the email.
+- A damaged backup replaces a good one. That is why the **monthly check** and the **restore drill** matter: do the drill after setting this up and then every few months.
+- The backup encryption key (the private half, kept offline) must outlive the backup: without it the file cannot be opened.
 
 ## Idle test (Phase 8 exit check)
 
