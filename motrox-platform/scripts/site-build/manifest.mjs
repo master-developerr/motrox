@@ -11,6 +11,9 @@ const IMAGE_EXT = new Set(['.webp', '.jpg', '.jpeg', '.png', '.gif', '.svg']);
 
 export const manifestFileName = (page) => page.replace(/\//g, '__') + '.json';
 
+/** Text or a photo that appears on this many pages or more is "shared": the menu, footer, enquiry form, logo. The admin edits it once. */
+export const SHARED_PAGES = 5;
+
 /** The blog's pages are generated from the Blog screen: their own text and photos are changed there (the menu and footer stay shared). */
 const blogOwned = (page, region) => page.startsWith('blog/') && (region === 'Page' || region === 'Side panel');
 
@@ -24,6 +27,8 @@ export function buildManifest(root) {
   // how widely each text and each photo file is used across the whole site
   const textUse = new Map();
   const fileUse = new Map();
+  const imagePages = new Map(); // photo edit key -> pages it is on
+  const imageRegions = new Map(); // photo edit key -> parts of the pages it is in (Header, Footer, Page, ...)
   for (const { page, slots } of scanned) {
     for (const s of slots) {
       if (s.kind === 'text') {
@@ -33,11 +38,16 @@ export function buildManifest(root) {
         textUse.set(s.hash, u);
       } else if (s.kind === 'image') {
         fileUse.set(s.srcRoot, (fileUse.get(s.srcRoot) ?? 0) + 1);
+        if (!imagePages.has(s.gkey)) imagePages.set(s.gkey, new Set());
+        imagePages.get(s.gkey).add(page);
+        if (!imageRegions.has(s.gkey)) imageRegions.set(s.gkey, new Set());
+        imageRegions.get(s.gkey).add(s.region);
       }
     }
   }
 
-  const out = { index: [], pages: {}, media: [] };
+  const out = { index: [], pages: {}, media: [], shared: { texts: [], images: [] } };
+  const sharedSeen = new Set();
   const uses = new Map(); // photo file -> placements
   const entries = new Map(); // photo file -> best description of it
 
@@ -49,15 +59,29 @@ export function buildManifest(root) {
     for (const s of slots) {
       if (s.kind === 'text') {
         const u = textUse.get(s.hash);
+        const managed = s.gallery ? 'gallery' : s.blogList || blogOwned(page, s.region) ? 'blog' : managedBySettings(s.rawText) ? 'settings' : null;
         texts.push({
           key: s.key, gkey: s.gkey, text: s.text, label: s.label, region: s.region,
-          pages: u.pages.size, places: u.total, ...(s.gallery ? { managed: 'gallery' } : s.blogList || blogOwned(page, s.region) ? { managed: 'blog' } : managedBySettings(s.rawText) ? { managed: 'settings' } : {}),
+          pages: u.pages.size, places: u.total, ...(managed ? { managed } : {}),
         });
+        if (!managed && u.pages.size >= SHARED_PAGES && !sharedSeen.has(s.gkey)) {
+          sharedSeen.add(s.gkey);
+          out.shared.texts.push({ gkey: s.gkey, text: s.text, label: s.label, region: s.region, pages: u.pages.size });
+        }
       } else if (s.kind === 'image') {
+        const imgManaged = s.gallery ? 'gallery' : s.blogList || blogOwned(page, s.region) ? 'blog' : null;
+        const shared = !imgManaged && (imageRegions.get(s.gkey).has('Header') || imageRegions.get(s.gkey).has('Footer') || imagePages.get(s.gkey).size >= SHARED_PAGES);
         images.push({
           key: s.key, gkey: s.gkey, src: s.srcRoot, srcset: s.srcset, hasSizes: s.hasSizes, alt: s.alt,
-          width: s.width, height: s.height, region: s.region, places: fileUse.get(s.srcRoot), ...(s.gallery ? { managed: 'gallery' } : s.blogList || blogOwned(page, s.region) ? { managed: 'blog' } : {}),
+          width: s.width, height: s.height, region: s.region, places: fileUse.get(s.srcRoot), ...(imgManaged ? { managed: imgManaged } : {}), ...(shared ? { shared: true } : {}),
         });
+        if (shared && !sharedSeen.has(s.gkey)) {
+          sharedSeen.add(s.gkey);
+          out.shared.images.push({
+            gkey: s.gkey, src: s.srcRoot, srcset: s.srcset, hasSizes: s.hasSizes, alt: s.alt, width: s.width, height: s.height, region: s.region,
+            places: fileUse.get(s.srcRoot), pages: imagePages.get(s.gkey).size, regions: [...imageRegions.get(s.gkey)].sort(),
+          });
+        }
         if (!uses.has(s.srcRoot)) uses.set(s.srcRoot, []);
         uses.get(s.srcRoot).push({ page, key: s.key });
         const e = entries.get(s.srcRoot) ?? { srcset: null, alts: new Set() };
@@ -75,7 +99,8 @@ export function buildManifest(root) {
     }
     out.pages[page] = { page, title: meta.title?.text ?? page, meta, texts, images, videos, ...(page.startsWith('blog/') ? { managedBy: 'blog' } : {}) };
     out.index.push({
-      page, title: meta.title?.text ?? page, texts: texts.filter((t) => !t.managed).length, images: images.length, videos: videos.length,
+      // what is specific to this page: the shared menu, footer, form and repeated photos are edited under Shared sections
+      page, title: meta.title?.text ?? page, texts: texts.filter((t) => !t.managed && t.pages < SHARED_PAGES).length, images: images.filter((i) => !i.shared).length, videos: videos.length,
       group: page.includes('/') ? page.split('/')[0] : 'pages',
     });
   }
@@ -118,5 +143,6 @@ export function writeManifest(manifest, dir) {
   const write = (name, data) => fs.writeFileSync(path.join(dir, name), JSON.stringify(data) + '\n');
   write('index.json', manifest.index);
   write('media.json', manifest.media);
+  write('shared.json', manifest.shared);
   for (const [page, data] of Object.entries(manifest.pages)) write(manifestFileName(page), data);
 }

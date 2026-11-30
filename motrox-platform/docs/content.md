@@ -9,12 +9,13 @@ Staff change the website from the admin: every photo (with its description), eve
 | Screen | What it does |
 | --- | --- |
 | **Pages** | All 52 pages. Open one to change its **title and Google description**, every **photo** (replace it, change its description/alt text), every piece of **text** (headings, paragraphs, buttons, menu, footer, the enquiry form), and the **background video** of the home page |
+| **Shared sections** | The logo, top bar, menu, footer and enquiry form: the same on every page, so each is listed once and changed once. The page editor leaves these out so a page only lists what is its own |
 | **Photo library** | Every photo file on the website (97) and everything you upload. Upload photos and videos, see where each photo is used, **replace a photo everywhere** it appears, remove an upload from the library |
 | **Gallery** | Add photos to the gallery page, caption them, change their alt text, reorder them and hide them without deleting. The gallery page is built from this list |
 | **Blog** | Write articles with a photo, summary, related services and search title; keep drafts; publish. Published posts appear on the blog page, in the home page's latest three and in the sitemap. Changing a post's address leaves a redirect from the old one |
 | **Site details** | Phone, WhatsApp number, email, address, opening hours, company name and trade licence: change once, updates every page, the business details Google reads, `llms.txt` and the enquiry form's WhatsApp number |
 
-**Only here, or everywhere:** text and photos that appear in many places (menu items, the footer, the enquiry form, brand logos) can be changed *everywhere* in one go. A change *only here* beats a change everywhere. Text that Site details manages (phone, email, address) is read only in the page editor.
+**Only here, or everywhere:** text and photos that appear on five or more pages (menu items, the footer, the enquiry form, the logo) are listed once under Shared sections and always change everywhere. Content that repeats on a few pages (a photo used in two places) keeps a choice on its card. A change *only here* beats a change everywhere. Text that Site details manages (phone, email, address) is read only in the page editor.
 
 **What cannot be changed** from here: layout, colours and design; the pre-written WhatsApp messages in each button; the map link; adding new sections or pages (blog posts and gallery items have their own screens). Formatting inside a sentence (bold, a link, a coloured word) stays as designed; only the words change. A sentence that has a link or bold part in the middle appears as separate boxes.
 

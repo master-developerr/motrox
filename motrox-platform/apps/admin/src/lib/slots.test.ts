@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  defaultScope, effectiveImage, effectiveMeta, effectiveText, fileName, formatBytes, imageEditValue, manifestFileName, mediaValue, seoHint,
-  shapeWarning, siteUrl, textProblem, type ImageSlot, type MediaEntry, type OverrideMap, type Pick, type TextSlot, type UploadedMedia,
+  defaultScope, effectiveImage, effectiveMeta, effectiveText, fileName, formatBytes, imageEditValue, isSharedText, manifestFileName, mediaValue, seoHint,
+  sharedImageSlot, sharedTextSlot, shapeWarning, siteUrl, textProblem, type ImageSlot, type MediaEntry, type OverrideMap, type Pick, type TextSlot, type UploadedMedia,
 } from './slots';
 
 const text: TextSlot = { key: 'p:about.html:t:aaaaaaaaaa:0', gkey: 'g:t:aaaaaaaaaa', text: 'Original', label: 'Paragraph', region: 'Page', pages: 1, places: 1 };
@@ -123,5 +123,30 @@ describe('helpers', () => {
     expect(formatBytes(500)).toBe('500 B');
     expect(formatBytes(2048)).toBe('2 KB');
     expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MB');
+  });
+});
+
+describe('shared sections', () => {
+  it('treats text on five or more pages as shared, except what other screens manage', () => {
+    expect(isSharedText({ pages: 51 })).toBe(true);
+    expect(isSharedText({ pages: 5 })).toBe(true);
+    expect(isSharedText({ pages: 4 })).toBe(false);
+    expect(isSharedText({ pages: 51, managed: 'settings' })).toBe(true); // the phone number is not listed on every page either
+    expect(isSharedText({ pages: 51, managed: 'blog' })).toBe(false);
+    expect(isSharedText({ pages: 6, managed: 'gallery' })).toBe(false);
+  });
+  it('makes a card slot whose edits always go to everywhere', () => {
+    const slot = sharedTextSlot({ gkey: 'g:t:aaaaaaaaaa', text: 'Services', label: 'Link', region: 'Menu', pages: 51 });
+    expect(slot).toMatchObject({ gkey: 'g:t:aaaaaaaaaa', text: 'Services', pages: 51, places: 1 });
+    expect(slot.key).toBe('shared:g:t:aaaaaaaaaa'); // not a saveable key: a "here only" save is impossible
+    expect(defaultScope(slot)).toBe('everywhere');
+    const edits: OverrideMap = new Map([['g:t:aaaaaaaaaa', { key: 'g:t:aaaaaaaaaa', kind: 'text', value: { text: 'Our services' } }]]);
+    expect(effectiveText(slot, edits)).toEqual({ text: 'Our services', source: 'everywhere' });
+  });
+  it('shows a shared photo with its everywhere edit', () => {
+    const slot = sharedImageSlot({ gkey: 'g:i:bbbbbbbbbb', src: 'assets/logo-reversed.webp', srcset: null, hasSizes: false, alt: 'Motrox', width: 300, height: 80, region: 'Page', places: 153, pages: 51, regions: ['Footer', 'Header', 'Page'] });
+    expect(slot.key).toBe('shared:g:i:bbbbbbbbbb');
+    const edits: OverrideMap = new Map([['g:i:bbbbbbbbbb', { key: 'g:i:bbbbbbbbbb', kind: 'image', value: { alt: 'Motrox logo' } }]]);
+    expect(effectiveImage(slot, edits)).toMatchObject({ alt: 'Motrox logo', source: 'everywhere', src: 'assets/logo-reversed.webp' });
   });
 });

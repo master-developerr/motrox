@@ -29,6 +29,8 @@ export interface ImageSlot {
   places: number;
   /** the gallery's own photos are changed under Gallery */
   managed?: 'gallery' | 'blog';
+  /** the logo and other photos repeated on many pages: changed once under Shared sections */
+  shared?: boolean;
 }
 export interface VideoSlot {
   key: string;
@@ -51,6 +53,16 @@ export interface PageManifest {
   /** the page is generated from the Blog screen */
   managedBy?: 'blog';
 }
+/** A piece of text that is the same on many pages (menu, footer, enquiry form), listed once. */
+export interface SharedText { gkey: string; text: string; label: string; region: string; pages: number }
+/** A photo used on many pages, or in the top bar or footer, listed once. */
+export interface SharedImage {
+  gkey: string; src: string; srcset: SrcsetEntry[] | null; hasSizes: boolean; alt: string; width: number | null; height: number | null;
+  region: string; places: number; pages: number;
+  /** the parts of the pages it is in (Header, Footer, Page, ...) */
+  regions: string[];
+}
+export interface SharedManifest { texts: SharedText[]; images: SharedImage[] }
 export interface PageIndexEntry { page: string; title: string; texts: number; images: number; videos: number; group: string }
 
 export interface UploadedFile { file: string; role: 'image' | 'video' | 'webm' | 'poster'; w?: number; h?: number; bytes: number; sha256: string; mime: string }
@@ -222,5 +234,14 @@ export function seoHint(name: 'title' | 'description', text: string): string | n
   if (name === 'title') return n > 60 ? `${n} characters: Google may cut it off after about 60.` : n < 20 ? 'Short titles do less for search results; 30 to 60 characters works best.' : null;
   return n > 160 ? `${n} characters: Google may cut it off after about 160.` : n < 70 ? 'A description of 70 to 160 characters works best.' : null;
 }
+
+/** Text on this many pages or more is the same piece everywhere, so it is edited once (the website catalogue uses the same number). */
+export const isSharedText = (t: { pages: number; managed?: string }) => t.pages >= SHARED_PAGES && (!t.managed || t.managed === 'settings');
+
+/** A shared piece as an edit card works with it. The key is never saved: shared pieces are only ever edited everywhere. */
+export const sharedTextSlot = (t: SharedText): TextSlot => ({ key: `shared:${t.gkey}`, gkey: t.gkey, text: t.text, label: t.label, region: t.region, pages: t.pages, places: 1 });
+export const sharedImageSlot = (i: SharedImage): ImageSlot => ({
+  key: `shared:${i.gkey}`, gkey: i.gkey, src: i.src, srcset: i.srcset, hasSizes: i.hasSizes, alt: i.alt, width: i.width, height: i.height, region: i.region, places: 1,
+});
 
 export const regionOrder = ['Page', 'Header', 'Side panel', 'Menu', 'Footer', 'Form'];

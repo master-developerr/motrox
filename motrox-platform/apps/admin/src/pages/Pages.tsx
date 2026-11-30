@@ -33,6 +33,10 @@ function PagesContent() {
         <p className="mt-1 max-w-3xl text-gunmetal">
           Pick a page to change its photos, the descriptions of its photos, its text, and the title and description Google shows. Changes are saved as a draft and go live when an owner publishes.
         </p>
+        <p className="mt-2 max-w-3xl rounded-xl border border-concrete bg-paper px-4 py-3 text-sm">
+          The menu, footer, enquiry form and logo are the same on every page. Change them once under{' '}
+          <Link to="/content/shared" className="font-medium text-red hover:underline">Shared sections</Link>.
+        </p>
       </div>
       <FormError message={error} />
       <Input className="max-w-sm" placeholder="Search pages" aria-label="Search pages" value={q} onChange={(e) => setQ(e.target.value)} />
