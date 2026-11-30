@@ -84,7 +84,7 @@ export function buildManifest(root) {
       folder: file.split('/').length > 2 ? file.split('/')[1] : 'other',
       width: size?.width ?? null,
       height: size?.height ?? null,
-      bytes: fs.statSync(path.join(root, file)).size,
+      bytes: sizeInGit(path.join(root, file)),
       srcset: e?.srcset ?? null,
       alts: e ? [...e.alts].slice(0, 3) : [],
       uses: uses.get(file) ?? [],
@@ -92,6 +92,13 @@ export function buildManifest(root) {
   }
   out.media.sort((a, b) => a.src.localeCompare(b.src));
   return out;
+}
+
+/** File size as stored in git: a text file (an SVG) has Windows line endings on some disks, which must not change the number. */
+function sizeInGit(file) {
+  const size = fs.statSync(file).size;
+  if (path.extname(file).toLowerCase() !== '.svg') return size;
+  return fs.readFileSync(file).filter((c) => c !== 13).length;
 }
 
 /** Writes the catalogue as small files the admin loads one page at a time. */
