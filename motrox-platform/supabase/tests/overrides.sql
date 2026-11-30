@@ -91,7 +91,11 @@ select public.t_check('photos: a file under assets/, sizes, a description of up 
   and not private.override_ok('g:i:0123456789', 'image', '{"onerror":"x"}')
   and not private.override_ok('g:i:0123456789', 'image', '{"src":"assets/a.webp","srcset":[{"src":"http://x/y.webp","w":1}]}')
   and not private.override_ok('g:i:0123456789', 'image', '{"src":"assets/a.webp","srcset":[{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1},{"src":"assets/a.webp","w":1}]}'));
-select public.t_check('videos are not accepted yet', not private.override_ok('g:v:0123456789', 'video', '{"src":"assets/a.mp4"}'));
+select public.t_check('a video edit that is not exactly {"media": id} is refused', private.override_ok('g:v:0123456789', 'video', '{"src":"assets/a.mp4"}') is false);
+select public.t_check('a text or title edit whose one key is not "text" is refused (a table check lets null through, so the answer must be false)',
+  private.override_ok('g:t:0123456789', 'text', '{"html":"y"}') is false
+  and private.override_ok('p:index.html:m:title', 'meta', '{"x":"y"}') is false
+  and private.override_ok('g:t:0123456789', 'text', '{"text":null}') is false);
 
 -- staff save edits --------------------------------------------------------------------------------------------
 set local role authenticated;
