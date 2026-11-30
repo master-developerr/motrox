@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { applyRelease, EXPECTED_MIN } from './apply.mjs';
 import { decodeEntities, encodeText, getAttr, removeClass, setAttr, tokenize } from './html.mjs';
 import { imageSize } from './image-size.mjs';
-import { buildManifest, manifestFileName } from './manifest.mjs';
+import { buildManifest, manifestFileName, SHARED_PAGES } from './manifest.mjs';
 import { kindOfKey, overrideProblem, parseOverrides } from './overrides.mjs';
 import { applyOverrides, hash10, normText, scan, slotKeys } from './slots.mjs';
 import { BASELINE } from './settings.mjs';
@@ -370,7 +370,29 @@ describe('the catalogue the admin reads', () => {
     expect(load('index.json')).toEqual(m.index);
     expect(load('media.json')).toEqual(m.media);
     for (const [page, data] of Object.entries(m.pages)) expect(load(manifestFileName(page)), page).toEqual(data);
-    expect(fs.readdirSync(dir).length).toBe(Object.keys(m.pages).length + 2);
+    expect(load('shared.json')).toEqual(m.shared);
+    expect(fs.readdirSync(dir).length).toBe(Object.keys(m.pages).length + 3);
+  });
+
+  it('lists what is shared across pages once: the menu, footer, enquiry form and the logo', () => {
+    const m = buildManifest(ROOT);
+    const { texts, images } = m.shared;
+    expect(texts.length).toBeGreaterThan(100);
+    expect(new Set(texts.map((t) => t.gkey)).size).toBe(texts.length);
+    expect(texts.every((t) => t.pages >= SHARED_PAGES)).toBe(true);
+    expect(texts.some((t) => t.region === 'Menu') && texts.some((t) => t.region === 'Footer') && texts.some((t) => t.region === 'Form')).toBe(true);
+    // phone numbers, email and address are changed under Site details, never here
+    expect(texts.some((t) => /491 8009|info@motroxauto/.test(t.text))).toBe(false);
+    // the logo is one photo used in the menu panel, the top bar and the footer
+    const logo = images.find((i) => i.src === 'assets/logo-reversed.webp');
+    expect(logo?.regions).toEqual(expect.arrayContaining(['Footer', 'Header']));
+    expect(logo?.pages).toBeGreaterThan(40);
+    expect(new Set(images.map((i) => i.gkey)).size).toBe(images.length);
+    // the page lists leave shared pieces out: counts are what is specific to the page
+    const about = m.pages['about.html'];
+    expect(about.images.some((i) => i.shared)).toBe(true);
+    expect(m.index.find((p) => p.page === 'about.html').images).toBe(about.images.filter((i) => !i.shared).length);
+    expect(m.index.find((p) => p.page === 'about.html').texts).toBe(about.texts.filter((t) => !t.managed && t.pages < SHARED_PAGES).length);
   });
 
   it('every key in the admin files is one the database accepts', () => {

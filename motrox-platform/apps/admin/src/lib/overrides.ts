@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { manifestFileName, type MediaEntry, type Override, type OverrideKind, type OverrideMap, type PageIndexEntry, type PageManifest } from './slots';
+import { manifestFileName, type MediaEntry, type Override, type OverrideKind, type OverrideMap, type PageIndexEntry, type PageManifest, type SharedManifest } from './slots';
 
 const PAGE_SIZE = 1000; // the database returns at most 1000 rows per request
 
@@ -46,4 +46,5 @@ function loadJson<T>(name: string): Promise<T> {
 
 export const loadPageIndex = () => loadJson<PageIndexEntry[]>('index.json');
 export const loadMedia = () => loadJson<MediaEntry[]>('media.json');
+export const loadShared = () => loadJson<SharedManifest>('shared.json');
 export const loadPage = (page: string) => loadJson<PageManifest>(manifestFileName(page));
