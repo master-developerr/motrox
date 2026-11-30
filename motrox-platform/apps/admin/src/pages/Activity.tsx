@@ -56,7 +56,8 @@ const cols = (r: AuditRow) =>
 function describe(r: AuditRow): { text: string; to?: string } {
   if (r.action === 'EXPORT') {
     const [from, to] = r.changed_columns ?? [];
-    return { text: `exported ${r.row_id ?? '?'} enquiries as a CSV file (${from ?? '?'} to ${to ?? '?'})`, to: '/export' };
+    const what = r.table_name === 'lead_captures' ? 'unfinished entries' : r.table_name === 'audience' ? 'people as an advertising audience list' : 'enquiries';
+    return { text: `exported ${r.row_id ?? '?'} ${what} as a CSV file (${from ?? '?'} to ${to ?? '?'})`, to: '/export' };
   }
   if (r.table_name === 'leads') {
     return { text: `changed the ${cols(r) || 'details'} of enquiry #${r.row_id}`, to: r.row_id ? `/leads/${r.row_id}` : undefined };
