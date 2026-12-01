@@ -1,4 +1,4 @@
-/* Motrox tracking: Google Tag Manager, PostHog, Microsoft Clarity and the Meta Pixel behind one consent choice.
+/* Motrox tracking: Google Tag Manager, Google Analytics, PostHog, Microsoft Clarity and the Meta Pixel behind one consent choice.
    - Nothing loads, and nothing is stored in the browser, until the visitor presses Accept.
    - Every event goes through mxTrack(), which only passes an allow-list of harmless properties:
      never a name, phone, email, car, message, IP address or advertising click id.
@@ -21,6 +21,12 @@
   var META = /^[0-9]{10,20}$/.test(CFG.metaPixelId || '') ? CFG.metaPixelId : '';
   var useMeta = !!META && listed(CFG.metaHosts);
   var metaWait = CFG.metaWaitConsent === true;
+  /* Google Analytics 4: its measurement id is set from the admin (the build writes it into config.js). Same consent choice as the Meta Pixel.
+     On a "test" address (gaTestHosts) every visit is marked as developer traffic, so it can be kept out of the reports. */
+  var GA = /^G-[A-Z0-9]{6,14}$/.test(CFG.gaId || '') ? CFG.gaId : '';
+  var useGa = !!GA && listed(CFG.gaHosts);
+  var gaWait = CFG.gaWaitConsent === true;
+  var gaTest = listed(CFG.gaTestHosts);
 
   var EVENTS = ['page_view', 'service_view', 'enquiry_form_started', 'enquiry_form_validation_error', 'generate_lead',
     'enquiry_saved', 'enquiry_save_failed', 'whatsapp_click', 'phone_click', 'offer_quiz_step', 'offer_whatsapp_send', 'promotion_clicked'];
@@ -61,7 +67,7 @@
     return m && m[1] !== 'index' ? m[1] : '';
   }
 
-  if (!useGtm && !usePh && !useCl && !useMeta) { w.mxTrack = function () {}; w.mxAdsDenied = function () { return false; }; w.mxMeta = function () { return {}; }; return; }
+  if (!useGtm && !usePh && !useCl && !useMeta && !useGa) { w.mxTrack = function () {}; w.mxAdsDenied = function () { return false; }; w.mxMeta = function () { return {}; }; return; }
 
   /* ---------- consent: remembered for 12 months; Global Privacy Control counts as "no" ---------- */
   var KEY = 'mx-consent', YEAR = 365 * 864e5;
@@ -80,7 +86,7 @@
   var loaded = false;
   var dl = w.dataLayer = w.dataLayer || [];
   function gtag() { dl.push(arguments); }
-  if (useGtm) {
+  if (useGtm || useGa) {
     gtag('consent', 'default', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 });
   }
 
@@ -98,10 +104,11 @@
     };
     try { w.fetch(PH_HOST + '/capture/', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) }).catch(function () {}); } catch (e) {}
   }
-  function deliver(event, props, id, skipMeta) {
+  function deliver(event, props, id, skipMeta, skipGa) {
     if (useGtm) { var o = { event: event }; for (var k in props) o[k] = props[k]; dl.push(o); }
     if (usePh) sendPostHog(event, props);
     if (!skipMeta) metaDeliver(event, props, id);
+    if (!skipGa) gaDeliver(event, props);
   }
 
   /* Clarity records the screen, so every form area is hidden from it, whatever the project's masking setting is. */
@@ -161,6 +168,37 @@
       case 'promotion_clicked': w.fbq('trackCustom', 'PromotionClicked', metaParams({ promotion_id: p.promotion_id })); break;
     }
   }
+  /* ---------- Google Analytics 4 ---------- */
+  var gaOn = false;
+  function startGa() {
+    if (gaOn || !useGa) return;
+    gaOn = true;
+    w['ga-disable-' + GA] = false;
+    /* measurement is allowed from here; advertising signals stay denied until the visitor presses Accept */
+    gtag('consent', 'update', { analytics_storage: 'granted' });
+    var s = d.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA;
+    (d.head || d.documentElement).appendChild(s);
+    gtag('js', new Date());
+    var cfg = { send_page_view: true };
+    if (gaTest) { cfg.debug_mode = true; cfg.traffic_type = 'developer'; }
+    gtag('config', GA, cfg);
+    var slug = serviceSlug();
+    if (slug) gtag('event', 'view_item', { items: [{ item_id: slug, item_name: slug, item_category: 'service' }] });
+  }
+  /* Events Google Analytics gets (the page view is sent by the tag itself). Nothing here is a name, phone, email or message. */
+  function gaDeliver(event, p) {
+    if (!gaOn) return;
+    switch (event) {
+      case 'generate_lead': gtag('event', 'generate_lead', metaParams({ service_label: p.service_label, form_variant: p.form_variant, contact_pref: p.contact_pref })); break;
+      case 'whatsapp_click': gtag('event', 'whatsapp_click', metaParams({ location: p.location })); break;
+      case 'phone_click': gtag('event', 'phone_click', metaParams({ location: p.location })); break;
+      case 'offer_whatsapp_send': gtag('event', 'offer_whatsapp_send', metaParams({ service_label: p.service_label })); break;
+      case 'enquiry_form_started': gtag('event', 'enquiry_form_started', metaParams({ form_variant: p.form_variant })); break;
+      case 'offer_quiz_step': gtag('event', 'offer_quiz_step', metaParams({ step: p.step, service_label: p.service_label })); break;
+      case 'promotion_clicked': gtag('event', 'promotion_clicked', metaParams({ promotion_id: p.promotion_id })); break;
+    }
+  }
+
   /* Meta's two browser identifiers, for the server-side copy of an enquiry. Only while the pixel is actually running. */
   function cookie(name) { var m = d.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)')); return m ? decodeURIComponent(m[1]) : ''; }
   w.mxMeta = function () {
@@ -188,15 +226,21 @@
       if (useCl) startClarity();
       if (useMeta) startMeta();
     }
+    if (useGa) {
+      w['ga-disable-' + GA] = false;
+      startGa();
+      gtag('consent', 'update', { ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' });
+    }
     var pt = pageType();
     deliver('page_view', clean({ page_type: pt }));
     var slug = serviceSlug();
     if (slug) deliver('service_view', clean({ service_slug: slug, page_type: pt }));
-    queue.splice(0).forEach(function (q) { deliver(q[0], q[1], q[2], q[3]); });
+    queue.splice(0).forEach(function (q) { deliver(q[0], q[1], q[2], q[3], q[4]); });
   }
   function deny() {
     state = 'denied'; writeChoice('denied'); queue.length = 0; clearOwnStorage();
-    if (useGtm) gtag('consent', 'update', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    if (useGtm || useGa) gtag('consent', 'update', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
+    if (useGa) w['ga-disable-' + GA] = true;
     if (typeof w.clarity === 'function') w.clarity('consent', false);
     if (metaOn && typeof w.fbq === 'function') w.fbq('consent', 'revoke');
   }
@@ -208,8 +252,10 @@
     if (state === 'granted') { deliver(event, p, id); return; }
     /* no choice yet: the Meta Pixel (when set not to wait) gets it now; the others keep a few events until a choice is made */
     var sentMeta = metaOn && !metaWait;
+    var sentGa = gaOn && !gaWait;
     if (sentMeta) metaDeliver(event, p, id);
-    if (queue.length < 30) queue.push([event, p, id, sentMeta]);
+    if (sentGa) gaDeliver(event, p);
+    if (queue.length < 30) queue.push([event, p, id, sentMeta, sentGa]);
   };
 
   /* ---------- the banner: no accept without an equally easy "no thanks" ---------- */
@@ -224,8 +270,12 @@
     }
     banner = d.createElement('div');
     banner.className = 'mx-consent'; banner.setAttribute('role', 'region'); banner.setAttribute('aria-label', 'Cookies and analytics');
-    var intro = useMeta && !metaWait
-      ? 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. Measuring our Facebook and Instagram adverts starts as soon as you visit; choose No thanks to stop it. Everything else is switched on only if you say yes, and you can change your mind at any time.'
+    var early = useMeta && !metaWait, earlyGa = useGa && !gaWait;
+    var starts = early && earlyGa ? 'Counting visits with Google Analytics and measuring our Facebook and Instagram adverts starts'
+      : early ? 'Measuring our Facebook and Instagram adverts starts'
+      : earlyGa ? 'Counting visits with Google Analytics starts' : '';
+    var intro = starts
+      ? 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. ' + starts + ' as soon as you visit; choose No thanks to stop it. Everything else is switched on only if you say yes, and you can change your mind at any time.'
       : 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. Nothing is switched on unless you say yes, and you can change your mind at any time.';
     banner.innerHTML = '<p>' + intro + ' <a href="/privacy.html">Privacy policy</a></p>' +
       '<div class="mx-consent-btns"><button type="button" data-mx="no">No thanks</button><button type="button" data-mx="yes">Accept</button></div>';
@@ -296,6 +346,7 @@
     else if (saved === 'denied') state = 'denied';
     else openBanner();
     if (useMeta && !metaWait && state !== 'denied') startMeta();
+    if (useGa && !gaWait && state !== 'denied') startGa();
     hashOpen();
   }
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', start); else start();

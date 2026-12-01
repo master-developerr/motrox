@@ -68,8 +68,14 @@ reset role;
 -- settings -----------------------------------------------------------------------------------------------------------
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c1","role":"authenticated","aal":"aal2"}', true);
-select public.t_check('retention starts as: 30 days, 24 months, 30 days, and switched off',
-  (select enabled = false and unfinished_days = 30 and enquiries_months = 24 and crm_days = 30 from public.retention_settings));
+-- the table's built-in defaults, not the saved values: an owner may already have chosen other periods in the System screen
+select public.t_check('retention is built to start as: 30 days, 24 months, 30 days, and switched off',
+  (select count(*) = 4 from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+    where d.adrelid = 'public.retention_settings'::regclass
+      and ((a.attname = 'enabled' and pg_get_expr(d.adbin, d.adrelid) = 'false')
+        or (a.attname = 'unfinished_days' and pg_get_expr(d.adbin, d.adrelid) = '30')
+        or (a.attname = 'enquiries_months' and pg_get_expr(d.adbin, d.adrelid) = '24')
+        or (a.attname = 'crm_days' and pg_get_expr(d.adbin, d.adrelid) = '30'))));
 select public.t_check('an owner can change the periods', (select public.set_retention(false, 45, 18, 20)::text is not null));
 select public.t_check('...they are saved, with who changed them',
   (select unfinished_days = 45 and enquiries_months = 18 and crm_days = 20 and updated_by = '00000000-0000-0000-0000-0000000000c1' from public.retention_settings));

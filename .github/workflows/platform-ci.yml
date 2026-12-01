@@ -198,3 +198,13 @@ jobs:
           else
             echo "::notice::Migration 021 is not applied to the database yet, so the Meta Pixel settings tests were skipped."
           fi
+      - name: Google Analytics settings tests (skipped until migration 022 is applied)
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL || secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ "$(psql "$SUPABASE_DB_URL" -tAc "select to_regprocedure('public.set_google_analytics(text,boolean,boolean)') is not null")" = "t" ]; then
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f supabase/tests/analytics.sql
+          else
+            echo "::notice::Migration 022 is not applied to the database yet, so the Google Analytics settings tests were skipped."
+          fi

@@ -16,12 +16,18 @@ window.MOTROX_CONFIG = {
     /* Meta Pixel (Facebook and Instagram ads). Set from the admin (Content, Meta Pixel): the website build writes the next two lines. */
     metaPixelId: '',
     metaWaitConsent: false,       /* true: the Meta Pixel waits for Accept like the other tools; false: only a "No thanks" or Global Privacy Control stops it */
+    /* Google Analytics 4 (the measurement id, G-XXXXXXXXXX). Set from the admin (Content, Google Analytics): the website build writes the next two lines. */
+    gaId: '',
+    gaWaitConsent: false,         /* true: Google Analytics waits for Accept; false: only a "No thanks" or Global Privacy Control stops it */
     clarityId: 'zla8lbx717',                /* Microsoft Clarity project id */
     /* Google tags run only on the real address, so test visits never reach the Analytics or Ads numbers. */
     gtmHosts: ['www.motroxauto.ae', 'motroxauto.ae'],
     /* PostHog and Clarity may also run on the preview address while testing. */
     hosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app'],
     /* The Meta Pixel runs on these addresses only (the preview too, so it can be tested with Meta's Test Events screen). */
-    metaHosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app']
+    metaHosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app'],
+    /* Google Analytics (from the admin) runs on these addresses. Visits to a "test" address are marked as developer traffic, so they can be left out of reports. */
+    gaHosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app'],
+    gaTestHosts: ['motrox.vercel.app']
   }
 };

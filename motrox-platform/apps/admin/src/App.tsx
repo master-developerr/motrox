@@ -26,6 +26,7 @@ import { MfaEnroll } from './pages/MfaEnroll';
 import { NoAccess } from './pages/NoAccess';
 import { Requests } from './pages/Requests';
 import { MetaPixel } from './pages/MetaPixel';
+import { GoogleAnalytics } from './pages/GoogleAnalytics';
 import { Reviews } from './pages/Reviews';
 import { SiteSettings } from './pages/SiteSettings';
 import { SetPassword } from './pages/SetPassword';
@@ -66,6 +67,7 @@ export default function App() {
           <Route path="/content/blog" element={<Blog />} />
           <Route path="/content/reviews" element={<Reviews />} />
           <Route path="/content/meta-pixel" element={<MetaPixel />} />
+          <Route path="/content/google-analytics" element={<GoogleAnalytics />} />
           <Route path="/content/blog/:id" element={<BlogEditor />} />
           <Route path="/requests" element={<Requests />} />
           <Route path="/integrations" element={<Integrations />} />
