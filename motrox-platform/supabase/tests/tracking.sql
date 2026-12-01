@@ -82,7 +82,7 @@ update public.tracking_settings set meta_pixel_id = '1234567890123456', meta_ena
 set local role service_role;
 select public.t_check('the Worker reads the id, on/off and test code', (select out_pixel_id = '1234567890123456' and out_enabled and out_test_event_code = 'TEST999' from public.get_tracking_config()));
 select public.t_check('the website build gets the pixel settings with the newest release, and never the test code',
-  (select out_snapshot -> 'tracking' = '{"meta_pixel_id": "1234567890123456", "meta_enabled": true, "meta_wait_consent": true}'::jsonb
+  (select out_snapshot -> 'tracking' @> '{"meta_pixel_id": "1234567890123456", "meta_enabled": true, "meta_wait_consent": true}'::jsonb
       and out_snapshot ? 'schema' and not (out_snapshot::text like '%TEST999%') from public.get_latest_release()));
 select public.t_check('the Worker can record the result of a server-side send', (select public.record_heartbeat('meta_capi', '{"ok":true,"status":200}')::text is not null));
 reset role;

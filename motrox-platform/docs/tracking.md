@@ -13,7 +13,8 @@ How visitor measurement works on the Motrox website. The code is `assets/js/trac
 
 | Setting | Meaning |
 | --- | --- |
-| `gtmId` | Google Tag Manager container (`GTM-PM725FTC`, carried over from the old site). Google Analytics 4 and Google Ads are configured **inside** the container, not in code. |
+| `gtmId` | Google Tag Manager container (`GTM-PM725FTC`, carried over from the old site). It is kept for **Google Ads**. Google Analytics 4 comes from the admin (see "Google Analytics" below), so its tags must not also be in the container. |
+| `gaId`, `gaWaitConsent`, `gaHosts`, `gaTestHosts` | Google Analytics 4 measurement id (`G-…`) and its consent switch, written by the website build from the admin (Content, Google Analytics). `gaHosts` are the addresses it runs on; visits to a `gaTestHosts` address are marked as developer traffic. |
 | `posthogKey`, `posthogHost` | PostHog project key (`phc_...`, public) and region host (`https://eu.i.posthog.com` or `https://us.i.posthog.com`). |
 | `clarityId` | Microsoft Clarity project id (public). |
 | `gtmHosts` | Addresses where Google tags run. **Only the real domain**, so test visits never reach the Analytics or Ads numbers. |
@@ -56,15 +57,25 @@ Set from the admin, **Content, Meta Pixel** (owners only). The owner pastes the 
 - **The access token** is a secret: `npx wrangler secret put META_CAPI_TOKEN` (from `apps/api`), never in the admin, the database or chat. The pixel id and the optional test event code come from the admin's settings. The admin screen shows whether the last server-side send worked (a heartbeat named `meta_capi`) and explains a failure in plain words.
 - **Testing.** Set a Test event code in the admin (from Meta's Test events screen), save, send an enquiry from the website: the Lead appears once from the Browser and once from the Server, marked as deduplicated. Clear the code afterwards.
 
+## Google Analytics 4
+
+Set from the admin, **Content, Google Analytics** (owners only), the same way as the Meta Pixel. The owner pastes the Google tag from Analytics (or just the measurement id, `G-…`); **only the id is kept**. **Save and publish** rebuilds the website: the build writes the id and the consent switch into `assets/js/config.js` (`gaId`, `gaWaitConsent`) and `assets/js/tracking.js` loads Google's standard tag for it. Pasting a new tag later replaces it on every page, the offer page included. With no id the site is byte for byte as before. There is no secret and no server part.
+
+- **Consent.** The owner chooses (default: do not wait). *Not waiting*: the tag loads on every visit with **analytics storage granted and advertising storage, ad user data and ad personalization denied**, except for a visitor who pressed "No thanks" earlier or whose browser sends Global Privacy Control; "Accept" grants all four; a later "No thanks" denies all four and switches the tag off (`ga-disable-G-…`). *Waiting*: it loads only after Accept. The banner text names Google Analytics when it starts at once (and the Meta Pixel when that does too). The privacy policy must describe whichever is chosen.
+- **Events.** `page_view` is sent by the Google tag itself (the site does not send it a second time). `service_view` is `view_item` (which service). `generate_lead`, `whatsapp_click`, `phone_click`, `offer_whatsapp_send`, `enquiry_form_started`, `offer_quiz_step` and `promotion_clicked` go with the same names and the same allow-listed properties as every other tool: never a name, phone, email, message or click id. In GA4, mark `generate_lead`, `whatsapp_click`, `phone_click` and `offer_whatsapp_send` as **key events** (Admin, Events).
+- **No double counting.** Tag Manager stays on the site for Google Ads conversions. Its container must **not** also hold a GA4 Configuration or GA4 Event tag for the same property, or every visit and event is counted twice. The admin screen says so.
+- **Testing.** On `motrox.vercel.app` every visit is marked `traffic_type: developer` with debug mode on, so it appears in Analytics, Admin, **DebugView**, and can be excluded from reports with GA4's *Developer traffic* data filter. On the real address nothing is marked.
+- **Not built (yet).** Server-side (Measurement Protocol) events and Google Ads enhanced conversions: the enquiry reaches Google Ads through the browser event in Tag Manager only.
+
 ## Google Tag Manager setup (done in the container, not in code)
 
 Every event is pushed to `dataLayer` as `{ event: "<name>", ...properties }`. In GTM:
 
-1. **GA4 Configuration tag** (`G-SCP9T88S3G`) on All Pages. It sends GA4's own page view. The `page_view` event above is for the data layer and PostHog; do **not** also build a GA4 event tag on it, or page views double count.
-2. One **Custom Event trigger** per event above, and one **GA4 Event tag** for each you want in GA4 (at least `generate_lead`, `whatsapp_click`, `phone_click`, `offer_whatsapp_send`).
+1. **Do not put Google Analytics 4 in the container** any more (no GA4 Configuration tag, no GA4 Event tags): it comes from the admin screen above, and a second copy would double count. If the container already has them, pause or delete them.
+2. One **Custom Event trigger** per event above that a Google Ads conversion needs.
 3. **Google Ads conversions** (`AW-10884387454`): attach the primary "Lead form" conversion to the `generate_lead` trigger and the primary offer conversion to `offer_whatsapp_send`; "WhatsApp click" and "Call click" are secondary. Remove the old conversions tied to `contactpage.php`.
 4. Turn on **Consent Mode** checks in the container's tags (built-in consent settings). The site sets all four signals to `denied` before anything loads and updates them to `granted` on Accept.
-5. GA4 audiences (build in GA4, not in code): viewed a service but did not submit; started the form but did not submit; visited the offer page; submitted in the last 30 days (exclusion).
+5. GA4 audiences (build in GA4, not in code; they work once GA4 is on): viewed a service but did not submit; started the form but did not submit; visited the offer page; submitted in the last 30 days (exclusion).
 
 ## PostHog
 

@@ -28,3 +28,28 @@ export function applyTracking(configText, tracking) {
   }
   return configText.replace(ID_LINE, `$1${tracking.pixelId}$2`).replace(WAIT_LINE, `$1${tracking.waitConsent}`);
 }
+
+// Google Analytics 4 (same pipeline): the admin keeps only a measurement id (G-...) and a consent switch.
+const GA_ID = /^G-[A-Z0-9]{6,14}$/;
+const GA_ID_LINE = /(gaId:\s*')[A-Z0-9-]*(')/;
+const GA_WAIT_LINE = /(gaWaitConsent:\s*)(true|false)/;
+
+/** Checks the Google Analytics settings in a release. Returns { measurementId, waitConsent } for analytics that is on, or null for "none". */
+export function parseAnalytics(raw) {
+  if (raw === undefined || raw === null) return null;
+  const bad = (why) => new Error(`The tracking settings in the release are not valid (${why}), so nothing was published.`);
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad('not an object');
+  if (raw.ga_enabled !== true) return null;
+  if (typeof raw.ga_measurement_id !== 'string' || !GA_ID.test(raw.ga_measurement_id)) throw bad('the Google Analytics measurement id must look like G-ABC123XYZ9');
+  if (raw.ga_wait_consent !== undefined && typeof raw.ga_wait_consent !== 'boolean') throw bad('the Google Analytics consent switch must be true or false');
+  return { measurementId: raw.ga_measurement_id, waitConsent: raw.ga_wait_consent === true };
+}
+
+/** Writes the measurement id into config.js. Throws if the placeholders are not there exactly once. */
+export function applyAnalytics(configText, analytics) {
+  if (!analytics) return configText;
+  if (configText.split(/gaId:/).length !== 2 || configText.split(/gaWaitConsent:/).length !== 2 || !GA_ID_LINE.test(configText) || !GA_WAIT_LINE.test(configText)) {
+    throw new Error('assets/js/config.js no longer has its Google Analytics placeholders, so nothing was published.');
+  }
+  return configText.replace(GA_ID_LINE, `$1${analytics.measurementId}$2`).replace(GA_WAIT_LINE, `$1${analytics.waitConsent}`);
+}

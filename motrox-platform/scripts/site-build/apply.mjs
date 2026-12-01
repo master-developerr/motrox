@@ -12,7 +12,7 @@ import { applyGallery, parseGallery } from './gallery.mjs';
 import { applyReviews, parseReviews, PAGES as REVIEW_PAGES } from './reviews.mjs';
 import { parseMedia, parseOverrides } from './overrides.mjs';
 import { applyOverrides } from './slots.mjs';
-import { applyTracking, parseTracking } from './tracking.mjs';
+import { applyAnalytics, applyTracking, parseAnalytics, parseTracking } from './tracking.mjs';
 
 /** Files whose text may carry site details. Everything else is copied untouched. */
 export const isTextTarget = (rel) => rel.endsWith('.html') || rel === 'llms.txt' || rel === 'assets/js/site.js';
@@ -135,16 +135,17 @@ export function applyRelease(dir, release) {
   const blog = parseBlog(release.snapshot.blog);
   const reviews = parseReviews(release.snapshot.reviews);
   const tracking = parseTracking(release.snapshot.tracking);
+  const analytics = parseAnalytics(release.snapshot.tracking);
   const counts = {};
   const orphans = [];
   const usedMedia = new Set();
-  if (planIsEmpty(plan) && overrides.size === 0 && !gallery && !blog && !reviews && !tracking) return { changed: false, counts, orphans, usedMedia };
+  if (planIsEmpty(plan) && overrides.size === 0 && !gallery && !blog && !reviews && !tracking && !analytics) return { changed: false, counts, orphans, usedMedia };
 
-  // 0d. the Meta Pixel id and its consent switch, written into the one public settings file (left alone when there is no pixel)
-  if (tracking) {
+  // 0d. the Meta Pixel and Google Analytics ids and their consent switches, written into the one public settings file (left alone when there is none)
+  if (tracking || analytics) {
     const file = path.join(dir, 'assets', 'js', 'config.js');
     const before = fs.readFileSync(file, 'utf8');
-    const after = applyTracking(before, tracking);
+    const after = applyAnalytics(applyTracking(before, tracking), analytics);
     if (after !== before) fs.writeFileSync(file, after);
   }
 
