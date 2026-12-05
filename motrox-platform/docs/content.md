@@ -52,6 +52,8 @@ Enforced in the database (row security and owner-only functions that also demand
 
 ## How a change reaches the website
 
+> **Hosting moved to Hostinger (Dec 2026).** The website is now built by a GitHub Actions workflow and uploaded to Hostinger instead of being built by Vercel. The Worker starts that workflow (setting `DEPLOY_PROVIDER = "github"`) in place of calling the Vercel deploy hook. Everything else in this page is unchanged: the same build script, the same release, the same "ready or failed" report. The steps for the new route are in [hostinger.md](hostinger.md). The Vercel route below still works while `DEPLOY_PROVIDER` is `"vercel"` and is the fallback.
+
 ```
 staff save an edit                    -> a draft (nothing public changes)
 owner presses Publish                 -> a numbered release (a frozen copy of every edit), state "Waiting to build"
