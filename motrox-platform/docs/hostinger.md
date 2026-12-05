@@ -24,7 +24,7 @@ A push to `main` that changes the website itself (a page, `assets/`, the build s
 - Only files that an earlier deploy put on the server are ever removed. A file added by hand, or part of the old website, is never touched.
 - The first deploy into a folder refuses to run, and sends nothing, if the folder holds anything but a fresh Hostinger site's few files. This is what protects the old website from being half overwritten.
 - Pictures, styles and scripts go first, pages next, `.htaccess` after them, and the manifest last: the site only claims to be the new build once everything is there.
-- The server is checked on every connection (SFTP host key pinned, or FTPS certificate and name verified). The password is read by `lftp` from its environment and is never in a file or a log.
+- The server is checked on every connection (SFTP host key pinned, or FTPS certificate and name verified). The password is put into a private temporary command file (mode 600) that is deleted as soon as `lftp` exits; it is never on a command line, in the plan or in a log (anything `lftp` prints is scrubbed of it). A line break pasted after the password is ignored.
 
 ## The server rules (`hosting/site.htaccess`)
 

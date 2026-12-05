@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { runBuild } from './build-site.mjs';
-import { deploy, verifyDeploy } from './deploy-hostinger.mjs';
+import { deploy, runLftp, verifyDeploy } from './deploy-hostinger.mjs';
 import { run as reportRun } from './report-build.mjs';
 import { lftpScript, listScript, parseListing, planDeploy } from './site-build/deploy-plan.mjs';
 import { MANIFEST_NAME, buildManifest, parseManifest, walkFiles } from './site-build/hostinger.mjs';
@@ -325,6 +325,50 @@ describe('the lftp commands', () => {
     expect(s).toContain('cls -1 -a');
     expect(s).not.toMatch(/\b(put|rm|mkdir)\b/);
     expect(parseListing('./\n../\n.well-known/\ncgi-bin/\ndefault.php\n\n')).toEqual(['.well-known', 'cgi-bin', 'default.php']);
+  });
+});
+
+describe('handing the password to lftp', () => {
+  const conn = { protocol: 'ftps', host: 'motrox-ftp.hstgr.io', port: 21, user: 'u639833454', remoteDir: 'domains/x.test/public_html' };
+  const script = listScript({ conn });
+  function fakeLftp(result = { status: 0, stdout: '', stderr: '' }) {
+    const seen = {};
+    const spawn = (cmd, args, opts) => {
+      seen.cmd = cmd; seen.args = args; seen.env = opts.env;
+      seen.file = args[1]; seen.text = fs.readFileSync(args[1], 'utf8');
+      if (process.platform !== 'win32') seen.mode = fs.statSync(args[1]).mode & 0o777;
+      return typeof result === 'function' ? result(seen) : result;
+    };
+    return { seen, spawn };
+  }
+  it('puts the login on the open line of a private temporary file, never on the command line, and deletes the file', () => {
+    const { seen, spawn } = fakeLftp();
+    runLftp(script, { password: 'pw-SECRET-123', spawn });
+    expect(seen.cmd).toBe('lftp');
+    expect(seen.args).toEqual(['-f', seen.file]);
+    expect(seen.args.join(' ')).not.toContain('pw-SECRET-123');
+    expect(seen.text).toContain('open -u "u639833454,pw-SECRET-123" -p 21 ftp://motrox-ftp.hstgr.io');
+    if (seen.mode !== undefined) expect(seen.mode).toBe(0o600);
+    expect(fs.existsSync(seen.file)).toBe(false);
+    expect(fs.existsSync(path.dirname(seen.file))).toBe(false);
+  });
+  it('escapes quotes and backslashes, and ignores a trailing line break from pasting', () => {
+    const { seen, spawn } = fakeLftp();
+    runLftp(script, { password: 'a"b\\c,d e\n', spawn });
+    expect(seen.text).toContain('open -u "u639833454,a\\"b\\\\c,d e" -p 21');
+  });
+  it('refuses an empty password or one with a control character, and a script with no login line', () => {
+    const { spawn } = fakeLftp();
+    for (const bad of ['', undefined, '\n', 'a\nb', 'a\u0000b']) expect(() => runLftp(script, { password: bad, spawn }), JSON.stringify(bad)).toThrow(/password/);
+    expect(() => runLftp('cd x\nbye\n', { password: 'pw', spawn })).toThrow(/open -u/);
+  });
+  it('scrubs the password from anything lftp prints, and still deletes the file when lftp fails to start', () => {
+    const loud = fakeLftp({ status: 1, stdout: 'login pw-SECRET-123 ok', stderr: 'bad pw-SECRET-123 here' });
+    const r = runLftp(script, { password: 'pw-SECRET-123', spawn: loud.spawn });
+    expect(r).toEqual({ status: 1, stdout: 'login *** ok', stderr: 'bad *** here' });
+    const broken = fakeLftp({ error: new Error('ENOENT') });
+    expect(() => runLftp(script, { password: 'pw', spawn: broken.spawn })).toThrow(/lftp could not be started/);
+    expect(fs.existsSync(broken.seen.file)).toBe(false);
   });
 });
 
