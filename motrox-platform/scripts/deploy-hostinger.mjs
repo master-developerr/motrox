@@ -8,7 +8,7 @@
 //   HOSTINGER_HOST         server name or address from hPanel
 //   HOSTINGER_PORT         sftp is 65002 on Hostinger, ftps is 21
 //   HOSTINGER_USER         the FTP/SSH user, limited to the website folder
-//   LFTP_PASSWORD          its password (a secret; read by lftp, never written to a file or the command line)
+//   LFTP_PASSWORD          its password (a secret; put into a private temporary command file that is deleted straight after, never on the command line or in a log)
 //   HOSTINGER_REMOTE_DIR   the website folder on the server, e.g. domains/motroxauto.ae/public_html (production) or the staging folder
 //   SITE_URL               the public address of that folder, e.g. https://www.motroxauto.ae
 //   HOSTINGER_KNOWN_HOSTS  (sftp) the server's host key line(s), as ssh-keyscan prints them
@@ -53,14 +53,29 @@ export async function verifyDeploy({ siteUrl, manifestId, fetchImpl = fetch, tri
   return false;
 }
 
+/**
+ * Run lftp with a command script. lftp's LFTP_PASSWORD variable is NOT used by `open -u user` in a script (first real run, Dec 6:
+ * "GetPass() failed -- assume anonymous login", 530), so the password is put into the `open` line of a private temporary file
+ * (mode 0600, own folder) that is deleted straight after lftp exits. It is never in the command line, the logs or the plan, and
+ * anything lftp prints is scrubbed of it before it is returned.
+ */
 export function runLftp(scriptText, { password, spawn = spawnSync } = {}) {
+  // A password pasted into a form often carries a trailing line break; that is never part of it. Other control characters
+  // would break (or inject into) the command file, so they are refused.
+  const pass = String(password ?? '').replace(/[\r\n]+$/, '');
+  if (!pass || /[\u0000-\u001f\u007f]/.test(pass)) throw new Error('The FTP password is empty or contains a control character. Set it again in the GitHub environment secret.');
+  const quoted = `"${pass.replace(/(["\\])/g, '\\$1')}"`;
+  let withPassword = false;
+  const text = scriptText.replace(/^open -u "((?:[^"\\]|\\.)*)" /m, (_all, user) => { withPassword = true; return `open -u "${user},${quoted.slice(1, -1)}" `; });
+  if (!withPassword) throw new Error('The lftp script has no "open -u" line to put the login on.');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mx-lftp-'));
   const file = path.join(dir, 'commands.lftp');
-  fs.writeFileSync(file, scriptText, { mode: 0o600 });
+  fs.writeFileSync(file, text, { mode: 0o600 });
   try {
-    const r = spawn('lftp', ['-f', file], { env: { ...process.env, LFTP_PASSWORD: password }, encoding: 'utf8' });
+    const r = spawn('lftp', ['-f', file], { env: { ...process.env }, encoding: 'utf8' });
     if (r.error) throw new Error(`lftp could not be started (${r.error.message}). On the build machine: sudo apt-get install lftp.`);
-    return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+    const scrub = (s) => String(s ?? '').split(pass).join('***');
+    return { status: r.status, stdout: scrub(r.stdout), stderr: scrub(r.stderr) };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
