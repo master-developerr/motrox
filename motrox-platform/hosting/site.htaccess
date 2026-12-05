@@ -63,8 +63,9 @@ Header always set Referrer-Policy "strict-origin-when-cross-origin"
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 Header always set Strict-Transport-Security "max-age=31536000"
 
-# The staging address is a test copy: never let Google index it.
+# The staging address and Hostinger's free temporary address (*.hostingersite.com) are test copies: never let Google index them.
 SetEnvIfNoCase Host ^staging\. is_staging=1
+SetEnvIfNoCase Host \.hostingersite\.com$ is_staging=1
 Header always set X-Robots-Tag "noindex, nofollow, noarchive" env=is_staging
 
 # Pages and the files that make them work are checked again on every visit (a fast 304 when nothing changed), so a published

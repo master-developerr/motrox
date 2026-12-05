@@ -151,6 +151,22 @@ describe('the server rules: headers and caching', () => {
     expect(HTACCESS).toMatch(/SetEnvIfNoCase Host \^staging\\\. is_staging=1/);
     expect(HTACCESS).toMatch(/X-Robots-Tag "noindex, nofollow, noarchive" env=is_staging/);
   });
+  it("keeps Hostinger's free temporary address (*.hostingersite.com) out of Google, and only that kind of host", () => {
+    expect(HTACCESS).toMatch(/SetEnvIfNoCase Host \\\.hostingersite\\\.com\$ is_staging=1/);
+    const re = /\.hostingersite\.com$/i;
+    expect(re.test('happy-cornflowerblue-parrot-64.hostingersite.com')).toBe(true);
+    for (const real of ['www.motroxauto.ae', 'motroxauto.ae', 'hostingersite.com.evil.test']) expect(re.test(real)).toBe(false);
+  });
+  it('the workflow maps the FTP name to its address only when HOSTINGER_HOST_IP is set, and validates both', () => {
+    const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/deploy-site.yml'), 'utf8');
+    const step = wf.slice(wf.indexOf('- name: Point the Hostinger FTP name at its address'), wf.indexOf('- name: Upload to Hostinger'));
+    expect(step).toContain("if: vars.HOSTINGER_HOST_IP != ''");
+    expect(step).toContain('HOST_IP: ${{ vars.HOSTINGER_HOST_IP }}');
+    expect(step).toContain('HOST_NAME: ${{ vars.HOSTINGER_HOST }}');
+    expect(step).toMatch(/hstgr\\\.io/);
+    expect(step).not.toMatch(/\$\{\{[^}]*\}\}[^\n]*\|\s*sudo/); // values reach the shell only through env, never pasted into the command
+    expect(step.indexOf('sudo tee -a /etc/hosts')).toBeGreaterThan(step.indexOf('exit 1'));
+  });
   it('pages are checked on every visit, pictures may be kept a week, and the fingerprint is never cached', () => {
     expect(HTACCESS).toMatch(/\(html\|css\|js\|json\|xml\|txt\|webmanifest\)\$">\s*Header set Cache-Control "public, max-age=0, must-revalidate"/);
     expect(HTACCESS).toMatch(/\(jpe\?g\|png\|webp\|avif\|gif\|svg\|ico\|woff2\?\|mp4\|webm\)\$">\s*Header set Cache-Control "public, max-age=604800"/);

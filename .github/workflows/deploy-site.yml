@@ -71,6 +71,18 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
       - name: Build the website
         run: node motrox-platform/scripts/build-site.mjs --target hostinger --result-file build-result.json
+      # Only for FTPS. Hostinger's FTP certificate is issued to *.hstgr.io, so it can never match a bare IP address and the upload
+      # checks it strictly. Set HOSTINGER_HOST to a name under hstgr.io (for example motrox-ftp.hstgr.io) and HOSTINGER_HOST_IP to the
+      # server's address: this step makes that name point at the address on this runner only. The certificate is still verified.
+      - name: Point the Hostinger FTP name at its address
+        if: vars.HOSTINGER_HOST_IP != ''
+        env:
+          HOST_IP: ${{ vars.HOSTINGER_HOST_IP }}
+          HOST_NAME: ${{ vars.HOSTINGER_HOST }}
+        run: |
+          [[ "$HOST_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "HOSTINGER_HOST_IP must be an IPv4 address."; exit 1; }
+          [[ "$HOST_NAME" =~ ^[A-Za-z0-9-]+\.hstgr\.io$ ]] || { echo "With HOSTINGER_HOST_IP set, HOSTINGER_HOST must be a name under hstgr.io."; exit 1; }
+          echo "$HOST_IP $HOST_NAME" | sudo tee -a /etc/hosts
       - name: Upload to Hostinger
         id: upload
         env:
