@@ -9,12 +9,17 @@
 // 3. runs the SEO guard; any failure stops the build, so the live site is left untouched
 // 4. tells the API whether this release built (needs CONTENT_BUILD_TOKEN), so the admin can show it
 //
+// Built for Hostinger (--target hostinger) it also writes .htaccess and a manifest of every file into the site, and it does
+// not say "ready" itself: the site is only live once the deploy step has uploaded it, so that step reports it
+// (scripts/report-build.mjs). --result-file saves the release version for that step. A failed build still reports "failed".
+//
 // Uses only Node built-ins: the website project has no install step.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyRelease } from './site-build/apply.mjs';
 import { downloadMedia } from './site-build/media-files.mjs';
+import { addHostingFiles } from './site-build/hostinger.mjs';
 import { checkSite } from './site-build/seo-guard.mjs';
 import { copySite } from './site-build/site-files.mjs';
 
@@ -50,7 +55,8 @@ export async function reportBuild(base, token, version, state, message, fetchImp
   }
 }
 
-export async function runBuild({ root, out, releaseFile, apiBase, token, fetchImpl = fetch, log = console.log, wait = delay }) {
+export async function runBuild({ root, out, releaseFile, apiBase, token, target = 'vercel', fetchImpl = fetch, log = console.log, wait = delay }) {
+  if (target !== 'vercel' && target !== 'hostinger') throw new Error('The build target must be vercel or hostinger.');
   if (path.dirname(out) !== root || ['', '.', '..'].includes(path.basename(out))) {
     throw new Error('The output folder must be a new folder directly inside the repository.');
   }
@@ -79,8 +85,14 @@ export async function runBuild({ root, out, releaseFile, apiBase, token, fetchIm
       ? `Built, but ${orphans.length} edit${orphans.length === 1 ? '' : 's'} no longer match a place on the pages and ${orphans.length === 1 ? 'was' : 'were'} not applied.`
       : null;
     if (note) log(note + ' ' + orphans.slice(0, 5).join(', '));
-    if (canReport) await reportBuild(apiBase, token, release.version, 'ready', note, fetchImpl);
-    return { ok: true, version: release?.version ?? null, files: files.length, changed: applied.changed, orphans };
+    let manifestId = null;
+    if (target === 'hostinger') {
+      manifestId = addHostingFiles(out).id;
+      log(`hostinger: added .htaccess and the file manifest (${manifestId})`);
+    } else if (canReport) {
+      await reportBuild(apiBase, token, release.version, 'ready', note, fetchImpl);
+    }
+    return { ok: true, version: release?.version ?? null, files: files.length, changed: applied.changed, orphans, note, manifestId };
   } catch (e) {
     if (canReport) await reportBuild(apiBase, token, release.version, 'failed', e.message, fetchImpl);
     throw e;
@@ -93,13 +105,16 @@ async function main() {
   const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
   const out = path.join(root, opt('--out') ?? '_site');
   try {
-    await runBuild({
+    const result = await runBuild({
       root,
       out,
       releaseFile: opt('--release-file'),
       apiBase: process.env.CONTENT_API_BASE?.replace(/\/+$/, ''),
       token: process.env.CONTENT_BUILD_TOKEN,
+      target: opt('--target') ?? 'vercel',
     });
+    const resultFile = opt('--result-file');
+    if (resultFile) fs.writeFileSync(resultFile, JSON.stringify({ version: result.version, note: result.note ?? null, manifestId: result.manifestId }) + '\n');
   } catch (e) {
     console.error(`BUILD FAILED: ${e.message}`);
     process.exit(1);

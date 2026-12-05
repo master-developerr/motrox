@@ -13,7 +13,12 @@ export interface Env {
   SUPABASE_SECRET_KEY: string; // Worker secret. Never in the website or admin.
   TURNSTILE_SECRET_KEY?: string; // Worker secret
   HEALTHCHECK_KEEPALIVE_URL?: string; // Worker secret: Healthchecks.io ping address for the daily keep-alive
-  VERCEL_DEPLOY_HOOK_URL?: string; // Worker secret: starts a website build when an owner publishes (Phase 13)
+  VERCEL_DEPLOY_HOOK_URL?: string; // Worker secret: starts a website build on Vercel when an owner publishes (Phase 13)
+  DEPLOY_PROVIDER?: string; // "github" starts the Hostinger deploy workflow; anything else (or unset) uses the Vercel hook
+  GITHUB_DISPATCH_TOKEN?: string; // Worker secret: fine-grained token that may only run workflows (Actions: write) in the one repository
+  GITHUB_REPO?: string; // "owner/name" of the repository that holds the deploy workflow
+  GITHUB_DEPLOY_WORKFLOW?: string; // workflow file, default deploy-site.yml
+  GITHUB_DEPLOY_REF?: string; // branch the workflow runs from, default main
   SUPABASE_PUBLISHABLE_KEY?: string; // public key: used only to ask the database, as the signed-in person, whether they may upload
   ADMIN_ORIGINS?: string; // comma-separated exact origins of the admin, allowed to upload to the media library
   CF_VERSION_METADATA?: { id: string }; // the running Worker version, recorded for the System screen (Phase 17)
@@ -242,7 +247,9 @@ export default {
           async markFailed(version, message) {
             await db.rpc('set_release_deploy', { p_version: version, p_state: 'failed', p_message: message });
           },
+          provider: env.DEPLOY_PROVIDER,
           hookUrl: env.VERCEL_DEPLOY_HOOK_URL,
+          github: { repo: env.GITHUB_REPO, token: env.GITHUB_DISPATCH_TOKEN, workflow: env.GITHUB_DEPLOY_WORKFLOW, ref: env.GITHUB_DEPLOY_REF },
           fetch: (url, init) => fetch(url, init),
           log: (e) => console.log(JSON.stringify(e)),
         }),

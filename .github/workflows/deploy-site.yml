@@ -1,0 +1,92 @@
+name: Deploy website
+
+# Builds the public website and uploads it to Hostinger (motrox-platform/docs/hostinger.md). Started by:
+#   - the Worker, when an owner presses Publish in the admin (it asks GitHub to run this; its token can do nothing else)
+#   - a push to main that changes the website itself (the same as Vercel did)
+#   - a person, from the Actions tab (Run workflow); "dry run" only shows what would be uploaded
+#
+# Off until the repository variable HOSTINGER_DEPLOY is "true". The repository variable DEPLOY_TARGET says where it goes:
+# "staging" (the test copy at staging.motroxauto.ae) or "production" (the real site). Each has its own GitHub Environment
+# holding that folder's settings and password, so a staging run can never write to the real site.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release number (the Worker fills this in; leave empty by hand)'
+        required: false
+        default: ''
+      target:
+        description: 'Where to upload (auto = the DEPLOY_TARGET variable)'
+        type: choice
+        options: [auto, staging, production]
+        default: auto
+      dry_run:
+        description: 'Only show what would be uploaded'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - '*.html'
+      - 'assets/**'
+      - 'blog/**'
+      - 'offer/**'
+      - 'services/**'
+      - '.well-known/**'
+      - 'llms.txt'
+      - 'robots.txt'
+      - 'sitemap.xml'
+      - 'site.webmanifest'
+      - 'motrox-platform/hosting/**'
+      - 'motrox-platform/scripts/build-site.mjs'
+      - 'motrox-platform/scripts/deploy-hostinger.mjs'
+      - 'motrox-platform/scripts/report-build.mjs'
+      - 'motrox-platform/scripts/site-build/**'
+      - '.github/workflows/deploy-site.yml'
+
+permissions:
+  contents: read
+
+# One upload at a time. A newer publish waits for the running one; the build always reads the newest release, so nothing is lost.
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.HOSTINGER_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ${{ (inputs.target != '' && inputs.target != 'auto' && inputs.target) || vars.DEPLOY_TARGET || 'staging' }}
+    env:
+      CONTENT_API_BASE: ${{ vars.CONTENT_API_BASE }}
+      CONTENT_BUILD_TOKEN: ${{ secrets.CONTENT_BUILD_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+      - name: Build the website
+        run: node motrox-platform/scripts/build-site.mjs --target hostinger --result-file build-result.json
+      - name: Upload to Hostinger
+        id: upload
+        env:
+          HOSTINGER_PROTOCOL: ${{ vars.HOSTINGER_PROTOCOL }}
+          HOSTINGER_HOST: ${{ vars.HOSTINGER_HOST }}
+          HOSTINGER_PORT: ${{ vars.HOSTINGER_PORT }}
+          HOSTINGER_USER: ${{ vars.HOSTINGER_USER }}
+          HOSTINGER_REMOTE_DIR: ${{ vars.HOSTINGER_REMOTE_DIR }}
+          HOSTINGER_KEEP: ${{ vars.HOSTINGER_KEEP }}
+          HOSTINGER_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          LFTP_PASSWORD: ${{ secrets.HOSTINGER_PASSWORD }}
+        run: node motrox-platform/scripts/deploy-hostinger.mjs --dir _site ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: Tell the admin it is live
+        if: success() && inputs.dry_run != true
+        run: node motrox-platform/scripts/report-build.mjs ready --result-file build-result.json
+      - name: Tell the admin the upload failed
+        if: failure() && steps.upload.outcome == 'failure'
+        run: node motrox-platform/scripts/report-build.mjs failed --result-file build-result.json --message "The upload to Hostinger failed. Open this run in GitHub Actions for the reason."
