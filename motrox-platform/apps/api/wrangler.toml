@@ -4,9 +4,10 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [vars]
-# Exact origins only: the website's real addresses, the staging copy on Hostinger, and the Vercel preview (to be retired
+# Exact origins only: the website's real addresses, the staging copy on Hostinger, Hostinger's free temporary address for the new site
+# (test enquiries from it are saved for real: use an obvious TEST name and delete them), and the Vercel preview (to be retired
 # after launch). The localhost entries are for development and are removed at launch (Phase 11).
-ALLOWED_ORIGINS = "https://www.motroxauto.ae,https://motroxauto.ae,https://staging.motroxauto.ae,https://motrox.vercel.app,http://localhost:3000,http://127.0.0.1:5500"
+ALLOWED_ORIGINS = "https://www.motroxauto.ae,https://motroxauto.ae,https://staging.motroxauto.ae,https://happy-cornflowerblue-parrot-64.hostingersite.com,https://motrox.vercel.app,http://localhost:3000,http://127.0.0.1:5500"
 
 # Who builds the website when an owner publishes: "vercel" (the deploy hook) or "github" (the Hostinger deploy workflow,
 # motrox-platform/docs/hostinger.md). The switch is made here, in Git, so it is reviewed and can be undone by changing one word.
