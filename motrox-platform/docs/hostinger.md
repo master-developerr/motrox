@@ -68,6 +68,7 @@ Then **Settings, Environments, New environment** named `staging` (and later `pro
 | Environment variable | `HOSTINGER_PROTOCOL` | `sftp` (or `ftps`) |
 | Environment variable | `HOSTINGER_HOST` | the host name |
 | Environment variable | `HOSTINGER_PORT` | `65002` for SFTP, `21` for FTPS |
+| Environment variable | `HOSTINGER_HOST_IP` | **FTPS only, optional.** The server's IP address from hPanel (FTP Accounts). Hostinger's FTP certificate is issued to `*.hstgr.io` and cannot match a bare IP, so with FTPS set `HOSTINGER_HOST` to a name under `hstgr.io` (for example `motrox-ftp.hstgr.io`) and put the IP here: the workflow makes that name point at the IP on its own runner, and the certificate is still checked. Leave it empty for SFTP. |
 | Environment variable | `HOSTINGER_USER` | the account's user name |
 | Environment variable | `HOSTINGER_REMOTE_DIR` | the folder, as a path from where that account logs in |
 | Environment variable | `SITE_URL` | `https://staging.motroxauto.ae` (production: `https://www.motroxauto.ae`) |
