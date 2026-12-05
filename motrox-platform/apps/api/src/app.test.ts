@@ -346,52 +346,31 @@ describe('a sent enquiry also marks its live-capture entry as submitted', () => 
   });
 });
 
-describe('the lead inbox (database down, private bucket up)', () => {
+describe('when the database cannot take an enquiry (there is no second copy)', () => {
   const down = async (): Promise<{ reference: string; inserted: boolean }> => { throw new Error('boom: secret details'); };
 
-  it('saves the enquiry to the inbox and answers 202, honestly saying it is not in the database yet', async () => {
-    const saved: LeadRow[] = [];
-    const { app, logs } = setup({ createLead: down, inbox: { save: async (row) => { saved.push(row); } } });
+  it('answers 503 honestly, never claims it was saved, and leaks no detail', async () => {
+    const { app, logs } = setup({ createLead: down });
     const res = await post(app, body({ car: 'BMW X5' }));
-    expect(res.status).toBe(202);
-    expect(await res.json()).toEqual({ ok: true, reference: 'MX-6F1C2F3A', stored: 'inbox' });
-    expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({ client_reference: 'MX-6F1C2F3A', vehicle: 'BMW X5', verification: 'verified' });
-    expect(logs.at(-1)).toMatchObject({ status: 202, outcome: 'inbox_saved' });
+    expect(res.status).toBe(503);
+    const text = await res.text();
+    expect(text).not.toContain('secret details');
+    expect(JSON.parse(text)).toMatchObject({ ok: false, code: 'db_error' });
+    expect(text).not.toMatch(/stored|inbox/i);
+    expect(logs.at(-1)).toMatchObject({ status: 503 });
     expect(JSON.stringify(logs)).not.toContain('John');
   });
 
-  it('also works when the database times out', async () => {
-    const { app } = setup({ createLead: () => new Promise(() => {}), inbox: { save: async () => {} } });
-    expect((await post(app, body())).status).toBe(202);
-  });
-
-  it('answers 503 when the inbox fails too, and never claims it was saved', async () => {
-    const { app } = setup({ createLead: down, inbox: { save: async () => { throw new Error('r2 down: details'); } } });
+  it('answers 503 when the database hangs', async () => {
+    const { app } = setup({ createLead: () => new Promise(() => {}) });
     const res = await post(app, body());
     expect(res.status).toBe(503);
-    const text = await res.text();
-    expect(text).not.toContain('r2 down');
-    expect(JSON.parse(text)).toMatchObject({ ok: false, code: 'db_error' });
+    expect(await res.json()).toMatchObject({ ok: false, code: 'db_timeout' });
   });
 
-  it('answers 503 when the inbox hangs', async () => {
-    const { app } = setup({ createLead: down, inbox: { save: () => new Promise(() => {}) } });
-    expect((await post(app, body())).status).toBe(503);
-  });
-
-  it('does not touch the inbox when the database works', async () => {
-    const save = vi.fn(async () => {});
-    const { app } = setup({ inbox: { save } });
-    expect((await post(app, body())).status).toBe(201);
-    expect(save).not.toHaveBeenCalled();
-  });
-
-  it('a honeypot never reaches the inbox', async () => {
-    const save = vi.fn(async () => {});
-    const { app } = setup({ createLead: down, inbox: { save } });
+  it('a honeypot is still answered as a success, without needing the database', async () => {
+    const { app } = setup({ createLead: down });
     expect((await post(app, body({ 'bot-field': 'x' }))).status).toBe(201);
-    expect(save).not.toHaveBeenCalled();
   });
 });
 
@@ -445,15 +424,8 @@ describe('Meta Conversions API from an enquiry', () => {
     expect(Date.now() - t).toBeLessThan(1000);
   });
 
-  it('with the database down, an enquiry saved to the inbox is still reported once (the replay never reports)', async () => {
-    const { app } = withMeta({ createLead: async () => { throw new Error('db'); }, inbox: { save: async () => {} } });
-    expect((await send(app, bodyWith())).status).toBe(202);
-    expect(lead).toHaveBeenCalledOnce();
-    expect(lead.mock.calls[0]![0].eventId).toBe('MX-6F1C2F3A');
-  });
-
-  it('nothing is sent when the database is down and the inbox fails too (503: nothing was saved)', async () => {
-    const { app } = withMeta({ createLead: async () => { throw new Error('db'); }, inbox: { save: async () => { throw new Error('r2'); } } });
+  it('nothing is sent to Meta when the database is down (503: nothing was saved)', async () => {
+    const { app } = withMeta({ createLead: async () => { throw new Error('db'); } });
     expect((await send(app, bodyWith())).status).toBe(503);
     expect(lead).not.toHaveBeenCalled();
   });

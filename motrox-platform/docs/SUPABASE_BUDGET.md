@@ -8,7 +8,7 @@ The platform is built to stay on the Supabase **Free** plan. This page lists the
 | --- | --- | --- | --- |
 | Database size **500 MB** | Enquiries, unfinished entries, CRM events, content (edits, releases, gallery, blog, reviews), the activity log, auth | **16 MB** (3%) | 40 to 120 MB after a year, then flat (see "What keeps it flat") |
 | Egress **5 GB / month** (+5 GB cached) | Admin screens, the Worker's 2-minute timer, enquiry saves, the weekly backup, CI | tiny | **0.3 to 1.5 GB** |
-| File storage **1 GB**, 50 MB per upload | **Not used.** Photos and videos live in Cloudflare R2 (`motrox-media`); backups in R2 (`motrox-backups`); the lead inbox in R2 (`motrox-inbox`) | 0 | 0 |
+| File storage **1 GB**, 50 MB per upload | **Not used.** Photos and videos live in Cloudflare R2 (`motrox-media`); backups in R2 (`motrox-backups`) | 0 | 0 |
 | Auth **50,000 MAU** | Staff only (Google sign-in plus two-factor, owner approval) | 2 | under 10 |
 | Edge Function invocations **500,000** | **None.** The API is a Cloudflare Worker | 0 | 0 |
 | Realtime **200 connections, 2M messages** | Five admin screens each open one filtered-by-table channel while visible; closed when you leave | 0 to 5 | well under 1,000 messages |
