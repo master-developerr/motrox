@@ -11,7 +11,7 @@ ALLOWED_ORIGINS = "https://www.motroxauto.ae,https://motroxauto.ae,https://stagi
 
 # Who builds the website when an owner publishes: "vercel" (the deploy hook) or "github" (the Hostinger deploy workflow,
 # motrox-platform/docs/hostinger.md). The switch is made here, in Git, so it is reviewed and can be undone by changing one word.
-DEPLOY_PROVIDER = "vercel"
+DEPLOY_PROVIDER = "github"
 GITHUB_REPO = "master-developerr/motrox"
 GITHUB_DEPLOY_WORKFLOW = "deploy-site.yml"
 GITHUB_DEPLOY_REF = "main"
