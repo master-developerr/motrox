@@ -27,8 +27,6 @@ export interface Deps extends ContentDeps {
   rateLimit(key: string): Promise<boolean>;
   /** Separate, roomier limit for live-capture updates (a person typing sends several). true = allowed. */
   captureRateLimit(key: string): Promise<boolean>;
-  /** The lead inbox (Phase 14): saves an enquiry the database could not take. Absent until the inbox bucket is connected. */
-  inbox?: { save(row: LeadRow): Promise<void> };
   /** Meta Conversions API (server-side Lead event). Absent until configured. Best effort: it never delays or changes an enquiry's answer. */
   meta?: { lead(event: MetaLeadEvent): Promise<unknown> };
   /** Calls the database function record_capture(). Throws on database failure. */
@@ -218,19 +216,8 @@ export function createApp(deps: Deps) {
         NO_STORE,
       );
     } catch (e) {
-      // The database could not take it. If the private inbox can, keep the enquiry there (it is replayed when the
-      // database is back) and say so honestly: 202 "accepted", stored in the inbox, not in the database.
-      if (deps.inbox) {
-        try {
-          await withTimeout(deps.inbox.save(row), deps.dbTimeoutMs ?? 5000);
-          sendToMeta(row.client_reference); /* the enquiry is real even though the database is down; the replay never sends to Meta */
-          c.set('outcome', 'inbox_saved');
-          return c.json({ ok: true, reference: row.client_reference, stored: 'inbox' }, 202, NO_STORE);
-        } catch {
-          // the inbox failed too: fall through to the honest failure
-        }
-      }
-      // honest failure: never claim it was saved
+      // The database could not take it. There is no second copy (the lead inbox was removed on Dec 5, 2026): answer with an
+      // honest failure and never claim it was saved. The website keeps the typed details and the visitor can try again.
       return fail(c, 503, e instanceof Timeout ? 'db_timeout' : 'db_error', {
         message: 'temporarily_unavailable',
       });

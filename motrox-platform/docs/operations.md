@@ -8,7 +8,6 @@ What keeps the platform running, how you find out when it stops, and how to get 
 | Uptime check of `/api/v1/health` (reads the database) | UptimeRobot | every 5 minutes | UptimeRobot emails you |
 | Encrypted database backup to a private Cloudflare R2 bucket (one kept; the previous one is deleted after the new one is checked) | GitHub Actions `Weekly backup` | Sundays 06:40 Dubai | Healthchecks.io, plus GitHub emails the repo owner |
 | Backup check (is it in the bucket, recent, the only one, a real encrypted file) | GitHub Actions `Monthly backup check` | 1st of the month | Healthchecks.io, plus GitHub email |
-| Lead inbox replay (enquiries saved while the database was down are sent again, then removed) | Cloudflare Worker cron | every 2 minutes | Healthchecks.io "keepalive" check goes down if an enquiry waits over an hour |
 | Backup tooling proof (dump, encrypt, restore, compare) | GitHub Actions `Platform CI`, job `backup-selftest` | every code change, weekly | the CI result |
 | Row-security tests against the database | GitHub Actions `Platform CI`, job `database-tests` | every code change | the CI result |
 | Dependency audit and Dependabot pull requests | GitHub | weekly | the CI result, pull requests |
@@ -155,24 +154,11 @@ Owners choose what to export and two Dubai dates, and download a CSV (opens in E
 ### Who has signed in
 System lists each person's last sign-in (names only). Role changes, approvals and removals are in Activity, which can be narrowed by person, area and what happened.
 
-## The lead inbox: a database outage never loses an enquiry (Phase 14)
+## The lead inbox was removed (Dec 5, 2026)
 
-**What happens.** When the database cannot take an enquiry (it is down, paused or too slow), the Worker saves the enquiry as one small file in the private R2 bucket `motrox-inbox` (folder `lead-inbox/`) and tells the website "accepted" (HTTP 202, `stored: "inbox"`). The website treats that as sent. If the inbox cannot be written either, the visitor gets the same honest "try again" (503) as before, and the browser's own retry still applies.
+**What changed.** The lead inbox (Phase 14) kept an enquiry in a private R2 bucket when the database could not take it, and a 2-minute job sent it on later. The owner decided it is not needed (DEC-32), so the Worker no longer writes to it, the replay job is gone, and the `INBOX` binding is removed from `apps/api/wrangler.toml`.
 
-**How it comes back.** Every 2 minutes the Worker looks in the folder. If it holds files it sends each one to the database, and removes a file only after the database has accepted it. The database function is safe to repeat (keyed on the enquiry's own fingerprint), so an enquiry can never be saved twice, even if a run stops half way. If the database is still down, nothing is removed and the next run tries again. At most 25 files are tried per run.
+**What happens now when the database is down.** The Worker answers the website with an honest failure (HTTP 503, "temporarily unavailable") and never claims the enquiry was saved. Nothing is sent to Meta for it. The website keeps what the visitor typed and the browser's own retry still applies, so a short outage costs a second attempt, not a lost page. Live capture (what was typed before the send button) is a separate path and is unchanged. The daily keep-alive and the UptimeRobot check are what tell you the database or the Worker is down.
 
-**What you see.** When the database is back, the enquiry appears in the admin like any other, with its CRM delivery as usual. Two things differ: its time is the time it was sent from the inbox (the original arrival time is kept inside the file), and its "verified" label is the one it got when it arrived.
+**The old bucket.** The R2 bucket `motrox-inbox` still exists and is no longer connected to anything. It should be empty. It is deleted in the Cloudflare dashboard (R2) only when the owner says so, after checking it holds no files. The privacy page no longer mentions a temporary copy.
 
-**The alert.** If any file has waited **more than an hour** (the database is still down, or a file cannot be read), the Worker calls the "keepalive" check's `/fail` address, so Healthchecks.io emails you. The next successful daily keep-alive turns it green again. The Worker log shows only counts: how many were sent, how many wait, how many are older than an hour.
-
-**Privacy.** The bucket holds names and phone numbers. Public access is **off** and no token exists for it: only the Worker is bound to it. Nothing in it is ever deleted automatically, except by a successful send.
-
-**Set up (done Nov 30).** Bucket `motrox-inbox` (private, APAC). The Worker binding is `INBOX` in `apps/api/wrangler.toml`. The bucket must exist before the Worker is deployed. No secret is needed.
-
-**Test it on purpose (once, after deploying).**
-1. In the Supabase dashboard, pause the dev project (or, in a safe moment, set `SUPABASE_SECRET_KEY` on the Worker to a wrong value).
-2. Send an enquiry from the website form. It should show the normal thank-you.
-3. In the Cloudflare dashboard, R2, `motrox-inbox`, open `lead-inbox/`: one file is there.
-4. Restore the project (or the key). Within about 2 minutes the file disappears and the enquiry is in the admin.
-
-**If a file is stuck** (the alert fired and the database is fine): the file is probably not a valid enquiry. Open it in the R2 dashboard. If it is damaged, copy the customer's details out of it into the admin by hand if you can read them, then delete the file. Do not delete a readable file before the enquiry is in the admin.
