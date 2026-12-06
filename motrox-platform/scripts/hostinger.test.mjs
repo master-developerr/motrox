@@ -101,6 +101,14 @@ describe('the server rules: addresses', () => {
   it('never serves hidden files or folders', () => {
     for (const p of ['/.env', '/.git/config', '/.htpasswd', '/assets/.DS_Store', '/blog/.hidden']) expect(visit(`https://www.motroxauto.ae${p}`).status, p).toBe(403);
   });
+  it('keeps the admin folder out of the website: /admin is refused on the website addresses, and only on them', () => {
+    for (const u of ['https://www.motroxauto.ae/admin/', 'https://www.motroxauto.ae/admin', 'https://www.motroxauto.ae/admin/assets/index.js', 'https://staging.motroxauto.ae/admin/']) {
+      expect(visit(u).status, u).toBe(403);
+    }
+    expect(visit('https://motroxauto.ae/admin/').status).toBe(403); // the bare domain goes to www first, then is refused
+    expect(visit('https://admin.motroxauto.ae/admin/x').status).toBe(200); // the admin's own address is never refused by the website's rule
+    expect(visit('https://www.motroxauto.ae/administration.html').status).toBe(200); // only the folder, not any name that starts with "admin"
+  });
   it('every address in the sitemap is served directly: no redirect, no loop', () => {
     const urls = [...fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     expect(urls.length).toBeGreaterThan(40);

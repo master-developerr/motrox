@@ -7,6 +7,6 @@ export default defineConfig({
   envDir: '../..',
   server: { port: 5173 },
   build: { sourcemap: false },
-  // the code version this build was made from (Vercel provides it), shown on the System screen
-  define: { __COMMIT__: JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)) },
+  // the code version this build was made from (GitHub Actions provides GITHUB_SHA; Vercel provides VERCEL_GIT_COMMIT_SHA), shown on the System screen
+  define: { __COMMIT__: JSON.stringify((process.env.GITHUB_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? 'local').slice(0, 7)) },
 });

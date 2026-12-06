@@ -105,6 +105,32 @@ Do this only after staging has passed, in a quiet hour. DNS does not change.
 
 **Rollback (any time in the first 30 days):** hPanel, File Manager, `public_html`: delete everything, upload the zip from step 1 and **Extract**. Set `DEPLOY_TARGET` back to `staging` (or `HOSTINGER_DEPLOY` to `false`) so a publish does not put the new site back. The admin, database and email are not affected. For a content mistake you do not need this: restore the previous release in the admin (Content, Releases, Restore) and publish.
 
+## The admin on Hostinger (admin.motroxauto.ae)
+
+The admin is built and uploaded by its own workflow, **Deploy admin** (`.github/workflows/deploy-admin.yml`), to its own address. It uses the same upload script as the website and has its **own GitHub Environment, `admin`**, so an admin run can never write to the website folder and the other way round.
+
+| Part | Where |
+| --- | --- |
+| Address | `https://admin.motroxauto.ae` (a subdomain of the website's hosting, made in hPanel; Hostinger puts its folder inside `public_html`) |
+| Folder | `domains/motroxauto.ae/public_html/admin` |
+| Server rules | `hosting/admin.htaccess` (copied into the folder as `.htaccess` by `scripts/add-admin-hosting-files.mjs`): page-reload rule, the same eight security headers and Content-Security-Policy as the old `vercel.json`, no-index, no caching of the page |
+| The website's own rules | `hosting/site.htaccess` refuses `/admin` on every address except `admin.`, so the admin is never served as a page of the public website |
+| Switch | repository variable `HOSTINGER_ADMIN_DEPLOY` = `true` (off until then: the workflow does nothing) |
+
+**GitHub Environment `admin`** (Settings, Environments, New environment):
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `HOSTINGER_PROTOCOL`, `HOSTINGER_HOST`, `HOSTINGER_HOST_IP`, `HOSTINGER_PORT`, `HOSTINGER_USER` | variables | the same as in the website's environment |
+| `HOSTINGER_REMOTE_DIR` | variable | `domains/motroxauto.ae/public_html/admin` |
+| `SITE_URL` | variable | `https://admin.motroxauto.ae` |
+| `VITE_SUPABASE_URL` | variable | the project address (public) |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | variable | the `sb_publishable_...` key (public; never the secret key) |
+| `VITE_SITE_BASE` | variable | `https://www.motroxauto.ae` (the editor loads the website's styles and pictures from it) |
+| `HOSTINGER_PASSWORD` | **secret** | the FTP password (same account) |
+
+**Steps:** (1) create the environment and its settings; (2) run the workflow by hand with **dry run** ticked and read the plan (the first run uploads every file; the folder's Hostinger placeholder is allowed to be replaced); (3) set `HOSTINGER_ADMIN_DEPLOY` to `true` and run it for real; (4) add `https://admin.motroxauto.ae` to the Google sign-in origins and to the Supabase Redirect URLs, and to the Worker's `ADMIN_ORIGINS` (the old Vercel entries stay until Vercel is retired); (5) sign in, open Enquiries, Content, the photo library, publish an edit and restore it; (6) set the Supabase Site URL to the new address. **Rollback:** staff keep using the Vercel admin until step 6; remove the subdomain and the added entries. After each deploy, if an old page shows, purge the CDN in hPanel.
+
 ## Things to know
 
 - **Plan limits.** Shared hosting has limits on processes and inodes (files). A site of about 270 files plus photos is far from them. If the host reports "resource limit" errors, tell me.

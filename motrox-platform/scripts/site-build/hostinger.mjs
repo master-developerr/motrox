@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 export const MANIFEST_NAME = '.deploy-manifest.json';
 const HTACCESS_SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'hosting', 'site.htaccess');
+export const ADMIN_HTACCESS_SOURCE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'hosting', 'admin.htaccess');
 
 /** Every file under `dir` (dot files included), as forward-slash paths relative to it, sorted. */
 export function walkFiles(dir) {
@@ -51,8 +52,8 @@ export function parseManifest(raw) {
 }
 
 /** Adds .htaccess and the manifest to a built site folder. Returns the manifest. */
-export function addHostingFiles(dir, now = new Date()) {
-  const rules = fs.readFileSync(HTACCESS_SOURCE, 'utf8').replace(/\r\n/g, '\n');
+export function addHostingFiles(dir, now = new Date(), source = HTACCESS_SOURCE) {
+  const rules = fs.readFileSync(source, 'utf8').replace(/\r\n/g, '\n');
   fs.writeFileSync(path.join(dir, '.htaccess'), rules);
   const manifest = buildManifest(dir, now);
   fs.writeFileSync(path.join(dir, MANIFEST_NAME), JSON.stringify(manifest) + '\n');
