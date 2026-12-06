@@ -19,6 +19,11 @@ RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP:X-Forwarded-Proto} !=https
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
+# The admin lives in the admin/ folder of this same hosting and is reached only at its own address (admin.motroxauto.ae).
+# On any other address that folder is refused, so the admin is never served as a page of the public website.
+RewriteCond %{HTTP_HOST} !^admin\. [NC]
+RewriteRule ^admin(/|$) - [F,L]
+
 # Hostinger's file checks and the deploy fingerprint must stay reachable; any other file starting with a dot is never served.
 RewriteRule ^\.well-known/ - [L]
 RewriteRule ^\.deploy-manifest\.json$ - [L]

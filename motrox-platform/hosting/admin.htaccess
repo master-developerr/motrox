@@ -1,0 +1,68 @@
+# Motrox admin: server rules for Hostinger (LiteSpeed reads .htaccess like Apache).
+# This file lives in the repository (motrox-platform/hosting/admin.htaccess). The admin deploy copies it to the top of the admin
+# folder as .htaccess (scripts/add-admin-hosting-files.mjs). Do not edit it on the server: the next deploy replaces it.
+# It does the same job as the admin's old Vercel settings (vercel.json): open any page address by loading the app, the same
+# security headers and Content-Security-Policy, and never let search engines in. It never touches email: mail lives in DNS.
+#
+# The admin folder sits inside the website's public folder (Hostinger forces custom subdomain folders to), so this file also
+# replaces the website's rules for everything below it: the website's cache rules and security headers are overridden here.
+
+ServerSignature Off
+Options -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# https only. (The certificate and the http redirect are also on in hPanel; this keeps it true if that setting is ever changed.)
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Hostinger's file checks and the deploy fingerprint must stay reachable; any other file starting with a dot is never served.
+RewriteRule ^\.well-known/ - [L]
+RewriteRule ^\.deploy-manifest\.json$ - [L]
+RewriteRule (^|/)\. - [F,L]
+
+# The admin is one app: every address that is not a real file or folder loads index.html and the app shows the right screen
+# (the same as the page-reload rule in vercel.json).
+RewriteRule ^index\.html$ - [L]
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+RewriteRule ^ /index.html [L]
+</IfModule>
+
+<IfModule mod_mime.c>
+AddType image/webp .webp
+AddType image/svg+xml .svg
+AddType font/woff2 .woff2
+</IfModule>
+
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+<IfModule mod_headers.c>
+# The same eight headers as vercel.json. "set" replaces anything the website's rules above this folder already set.
+Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://www.motroxauto.ae; img-src 'self' data: https://www.motroxauto.ae https://motrox-api.motrox-api.workers.dev; media-src 'self' https://motrox-api.motrox-api.workers.dev; font-src 'self' https://www.motroxauto.ae; connect-src 'self' https://gfiwhndaaepcvmpvvwcr.supabase.co wss://gfiwhndaaepcvmpvvwcr.supabase.co https://motrox-api.motrox-api.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "DENY"
+Header always set Referrer-Policy "no-referrer"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains"
+Header always set X-Robots-Tag "noindex, nofollow, noarchive"
+Header always set Cross-Origin-Opener-Policy "same-origin"
+
+# The app's scripts, styles and pictures are checked again on every visit (a fast 304 when nothing changed), so a deploy shows at
+# once. The page that loads them (index.html) and the fingerprint of the deploy must never come from a cache, or staff would
+# keep opening an old admin after a deploy. (Only a few staff use the admin, so there is nothing to gain from longer caching.)
+<FilesMatch "\.(js|css|woff2?|svg|png|jpe?g|webp|ico)$">
+Header set Cache-Control "public, max-age=0, must-revalidate"
+Header unset Expires
+</FilesMatch>
+<FilesMatch "\.(html|json|txt|webmanifest)$">
+Header set Cache-Control "no-store"
+Header unset Expires
+</FilesMatch>
+</IfModule>

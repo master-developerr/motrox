@@ -1,0 +1,93 @@
+name: Deploy admin
+
+# Builds the admin app and uploads it to Hostinger, to its own address (admin.motroxauto.ae), with the same upload script as the
+# website (motrox-platform/docs/hostinger.md). Started by:
+#   - a push to main that changes the admin itself or its server rules
+#   - a person, from the Actions tab (Run workflow); "dry run" only shows what would be uploaded
+#
+# Off until the repository variable HOSTINGER_ADMIN_DEPLOY is "true". It has its own GitHub Environment, "admin", holding that
+# folder's settings and password, so an admin run can never write to the public website's folder (and the other way round).
+# Environment "admin" variables: HOSTINGER_PROTOCOL, HOSTINGER_HOST, HOSTINGER_HOST_IP, HOSTINGER_PORT, HOSTINGER_USER,
+#   HOSTINGER_REMOTE_DIR (domains/motroxauto.ae/public_html/admin), SITE_URL (https://admin.motroxauto.ae),
+#   VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY (both public), VITE_SITE_BASE (https://www.motroxauto.ae);
+#   secret HOSTINGER_PASSWORD.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only show what would be uploaded'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - 'motrox-platform/apps/admin/**'
+      - 'motrox-platform/packages/**'
+      - 'motrox-platform/package.json'
+      - 'motrox-platform/package-lock.json'
+      - 'motrox-platform/hosting/admin.htaccess'
+      - 'motrox-platform/scripts/add-admin-hosting-files.mjs'
+      - 'motrox-platform/scripts/deploy-hostinger.mjs'
+      - 'motrox-platform/scripts/site-build/hostinger.mjs'
+      - 'motrox-platform/scripts/site-build/deploy-plan.mjs'
+      - '.github/workflows/deploy-admin.yml'
+
+permissions:
+  contents: read
+
+# One upload at a time.
+concurrency:
+  group: deploy-admin
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.HOSTINGER_ADMIN_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: admin
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      VITE_SITE_BASE: ${{ vars.VITE_SITE_BASE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+      - name: Install packages
+        run: npm ci
+        working-directory: motrox-platform
+      - name: Build the admin
+        run: npm run build -w @motrox/admin
+        working-directory: motrox-platform
+      - name: Scan the built admin for secrets
+        run: node scripts/check-bundle.mjs
+        working-directory: motrox-platform
+      - name: Add the server rules and the deploy fingerprint
+        run: node motrox-platform/scripts/add-admin-hosting-files.mjs --dir motrox-platform/apps/admin/dist
+      # Only for FTPS: see deploy-site.yml. Hostinger's FTP certificate is issued to *.hstgr.io and can never match a bare IP address.
+      - name: Point the Hostinger FTP name at its address
+        if: vars.HOSTINGER_HOST_IP != ''
+        env:
+          HOST_IP: ${{ vars.HOSTINGER_HOST_IP }}
+          HOST_NAME: ${{ vars.HOSTINGER_HOST }}
+        run: |
+          [[ "$HOST_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || { echo "HOSTINGER_HOST_IP must be an IPv4 address."; exit 1; }
+          [[ "$HOST_NAME" =~ ^[A-Za-z0-9-]+\.hstgr\.io$ ]] || { echo "With HOSTINGER_HOST_IP set, HOSTINGER_HOST must be a name under hstgr.io."; exit 1; }
+          echo "$HOST_IP $HOST_NAME" | sudo tee -a /etc/hosts
+      - name: Upload to Hostinger
+        env:
+          HOSTINGER_PROTOCOL: ${{ vars.HOSTINGER_PROTOCOL }}
+          HOSTINGER_HOST: ${{ vars.HOSTINGER_HOST }}
+          HOSTINGER_PORT: ${{ vars.HOSTINGER_PORT }}
+          HOSTINGER_USER: ${{ vars.HOSTINGER_USER }}
+          HOSTINGER_REMOTE_DIR: ${{ vars.HOSTINGER_REMOTE_DIR }}
+          HOSTINGER_KEEP: ${{ vars.HOSTINGER_KEEP }}
+          HOSTINGER_KNOWN_HOSTS: ${{ secrets.HOSTINGER_KNOWN_HOSTS }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          LFTP_PASSWORD: ${{ secrets.HOSTINGER_PASSWORD }}
+        run: node motrox-platform/scripts/deploy-hostinger.mjs --dir motrox-platform/apps/admin/dist ${{ inputs.dry_run && '--dry-run' || '' }}

@@ -22,4 +22,4 @@ Needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `motrox-platfor
 
 ## Deploy (Vercel)
 
-Root directory `motrox-platform`; `vercel.json` sets install, build, output and security headers. Set the two `VITE_` variables in the Vercel project settings.
+Root directory `motrox-platform`; `vercel.json` sets install, build, output and security headers. Set the two `VITE_` variables in the Vercel project settings. **Moving to Hostinger (admin.motroxauto.ae):** the workflow `deploy-admin.yml` builds and uploads it, with its rules in `hosting/admin.htaccess` (see `docs/hostinger.md`, "The admin on Hostinger"). Vercel stays until it is retired.
