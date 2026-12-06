@@ -4,10 +4,10 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [vars]
-# Exact origins only: the website's real addresses, the staging copy on Hostinger, Hostinger's free temporary address for the new site
-# (test enquiries from it are saved for real: use an obvious TEST name and delete them), and the Vercel preview (to be retired
-# after launch). The localhost entries are for development and are removed at launch (Phase 11).
-ALLOWED_ORIGINS = "https://www.motroxauto.ae,https://motroxauto.ae,https://staging.motroxauto.ae,https://happy-cornflowerblue-parrot-64.hostingersite.com,https://motrox.vercel.app,http://localhost:3000,http://127.0.0.1:5500"
+# Exact origins only: the website's real addresses (on Hostinger) and the Vercel preview (to be retired). The temporary Hostinger
+# address and staging.motroxauto.ae were removed Dec 6, 2026 (they no longer exist). The localhost entries are for development
+# and are removed when Vercel is retired.
+ALLOWED_ORIGINS = "https://www.motroxauto.ae,https://motroxauto.ae,https://motrox.vercel.app,http://localhost:3000,http://127.0.0.1:5500"
 
 # Who builds the website when an owner publishes: "vercel" (the deploy hook) or "github" (the Hostinger deploy workflow,
 # motrox-platform/docs/hostinger.md). The switch is made here, in Git, so it is reviewed and can be undone by changing one word.
@@ -15,8 +15,8 @@ DEPLOY_PROVIDER = "github"
 GITHUB_REPO = "master-developerr/motrox"
 GITHUB_DEPLOY_WORKFLOW = "deploy-site.yml"
 GITHUB_DEPLOY_REF = "main"
-# The admin may upload photos and videos to the media library (Phase 13).
-ADMIN_ORIGINS = "https://admin-motrox.vercel.app,http://localhost:5173"
+# The admin may upload photos and videos to the media library (Phase 13): its new address on Hostinger, and the Vercel one until retired.
+ADMIN_ORIGINS = "https://admin.motroxauto.ae,https://admin-motrox.vercel.app,http://localhost:5173"
 
 # Workers rate limiting binding: 10 lead requests per minute per key (IP).
 # Verify the syntax against current Cloudflare docs when deploying.
