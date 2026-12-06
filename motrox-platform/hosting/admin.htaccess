@@ -14,6 +14,11 @@ DirectoryIndex index.html
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
+# Only at its own address. This folder is also reachable as www.motroxauto.ae/admin/ (it sits inside the website's folder), and this
+# file replaces the website's rules there, so the website's own refusal of /admin never runs. Refuse here, before anything is served.
+RewriteCond %{HTTP_HOST} !^admin\. [NC]
+RewriteRule ^ - [F,L]
+
 # https only. (The certificate and the http redirect are also on in hPanel; this keeps it true if that setting is ever changed.)
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP:X-Forwarded-Proto} !=https

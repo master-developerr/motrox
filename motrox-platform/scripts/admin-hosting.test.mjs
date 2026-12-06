@@ -58,6 +58,14 @@ describe('admin server rules (hosting/admin.htaccess) do what vercel.json did', 
     expect(ADMIN.indexOf('^\\.well-known/')).toBeLessThan(ADMIN.indexOf('(^|/)\\. - [F,L]'));
   });
 
+  it('refuses every request that did not come in on its own address, before anything else (found live: www.motroxauto.ae/admin/ served the admin)', () => {
+    const guard = ADMIN.match(/RewriteCond %\{HTTP_HOST\} !\^admin\\\. \[NC\]\s*RewriteRule \^ - \[F,L\]/);
+    expect(guard).toBeTruthy();
+    expect(guard.index).toBeLessThan(ADMIN.indexOf('RewriteCond %{HTTPS}'));
+    expect(guard.index).toBeLessThan(ADMIN.indexOf('/index.html [L]'));
+    expect(ADMIN.indexOf('RewriteEngine On')).toBeLessThan(guard.index);
+  });
+
   it('never lets the page or the fingerprint come from a cache, and checks the app files on every visit', () => {
     expect(ADMIN).toMatch(/\(html\|json\|txt\|webmanifest\)\$">\s*Header set Cache-Control "no-store"/);
     expect(ADMIN).toMatch(/\(js\|css\|woff2\?\|svg\|png\|jpe\?g\|webp\|ico\)\$">\s*Header set Cache-Control "public, max-age=0, must-revalidate"/);
