@@ -82,7 +82,7 @@ describe('a release with the pixel on', () => {
     const w = {};
     new Function('window', fs.readFileSync(path.join(out, CONFIG), 'utf8'))(w);
     expect(w.MOTROX_CONFIG.tracking.metaPixelId).toBe('1234567890123456');
-    expect(w.MOTROX_CONFIG.tracking.gtmId).toBe('GTM-PM725FTC'); // the other settings are untouched
+    expect(w.MOTROX_CONFIG.tracking.gtmId).toBe('GTM-W4QLNB2W'); // the other settings are untouched
   });
 });
 
@@ -163,7 +163,7 @@ describe('a release with Google Analytics on', () => {
     expect(t.gaId).toBe('G-ABC123XYZ9');
     expect(t.gaWaitConsent).toBe(true);
     expect(t.metaPixelId).toBe('1234567890123456');
-    expect(t.gtmId).toBe('GTM-PM725FTC');
+    expect(t.gtmId).toBe('GTM-W4QLNB2W');
   });
   it('switched off leaves every file byte for byte as in the repository, and a bad id stops the build', () => {
     const out = siteCopy();
