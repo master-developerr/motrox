@@ -91,7 +91,7 @@ describe('the real enquiry form with tracking switched on', () => {
     w.IntersectionObserver = w.IntersectionObserver || class { observe() {} disconnect() {} };
     w.HTMLElement.prototype.scrollIntoView = function () {};
     w.open = vi.fn(() => ({}));
-    w.eval(read('assets/js/config.js').replace("gtmId: 'GTM-PM725FTC'", "gtmId: ''"));
+    w.eval(read('assets/js/config.js').replace("gtmId: 'GTM-W4QLNB2W'", "gtmId: ''"));
     w.eval(trackingJs);
     w.eval(siteJs);
     const form = w.document.querySelector('form[data-inquiry]');

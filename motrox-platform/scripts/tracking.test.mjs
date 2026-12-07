@@ -298,7 +298,7 @@ describe('the pages themselves', () => {
     const w = { };
     new Function('window', cfg)(w);
     const t = w.MOTROX_CONFIG.tracking;
-    expect(t.gtmId).toBe('GTM-PM725FTC');
+    expect(t.gtmId).toBe('GTM-W4QLNB2W');
     expect(t.posthogKey).toMatch(/^phc_[A-Za-z0-9]{20,80}$/);
     expect(t.posthogHost).toBe('https://eu.i.posthog.com');
     expect(t.clarityId).toMatch(/^[a-z0-9]{6,20}$/);

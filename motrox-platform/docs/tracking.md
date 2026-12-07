@@ -13,7 +13,7 @@ How visitor measurement works on the Motrox website. The code is `assets/js/trac
 
 | Setting | Meaning |
 | --- | --- |
-| `gtmId` | Google Tag Manager container (`GTM-PM725FTC`, carried over from the old site). It is kept for **Google Ads**. Google Analytics 4 comes from the admin (see "Google Analytics" below), so its tags must not also be in the container. |
+| `gtmId` | Google Tag Manager container (`GTM-W4QLNB2W`, the client's new container for Google Ads, set Dec 7, 2026; the old site's `GTM-PM725FTC` is retired). It is kept for **Google Ads**. Google Analytics 4 comes from the admin (see "Google Analytics" below), so its tags must not also be in the container. |
 | `gaId`, `gaWaitConsent`, `gaHosts`, `gaTestHosts` | Google Analytics 4 measurement id (`G-…`) and its consent switch, written by the website build from the admin (Content, Google Analytics). `gaHosts` are the addresses it runs on; visits to a `gaTestHosts` address are marked as developer traffic. |
 | `posthogKey`, `posthogHost` | PostHog project key (`phc_...`, public) and region host (`https://eu.i.posthog.com` or `https://us.i.posthog.com`). |
 | `clarityId` | Microsoft Clarity project id (public). |
