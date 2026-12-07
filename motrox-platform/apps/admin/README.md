@@ -20,6 +20,6 @@ npm run dev -w @motrox/admin     # http://localhost:5173
 
 Needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `motrox-platform/.env.local` (public values only; never the secret key).
 
-## Deploy (Vercel)
+## Deploy (Hostinger)
 
-Root directory `motrox-platform`; `vercel.json` sets install, build, output and security headers. Set the two `VITE_` variables in the Vercel project settings. **Moving to Hostinger (admin.motroxauto.ae):** the workflow `deploy-admin.yml` builds and uploads it, with its rules in `hosting/admin.htaccess` (see `docs/hostinger.md`, "The admin on Hostinger"). Vercel stays until it is retired.
+The admin is built and uploaded by the GitHub workflow `deploy-admin.yml` to `https://admin.motroxauto.ae`, with its server rules in `hosting/admin.htaccess` (see `docs/hostinger.md`, "The admin on Hostinger"). The two public `VITE_` settings and `VITE_SITE_BASE` are variables of the GitHub environment `admin`.

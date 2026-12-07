@@ -55,8 +55,8 @@ export async function reportBuild(base, token, version, state, message, fetchImp
   }
 }
 
-export async function runBuild({ root, out, releaseFile, apiBase, token, target = 'vercel', fetchImpl = fetch, log = console.log, wait = delay }) {
-  if (target !== 'vercel' && target !== 'hostinger') throw new Error('The build target must be vercel or hostinger.');
+export async function runBuild({ root, out, releaseFile, apiBase, token, target = 'plain', fetchImpl = fetch, log = console.log, wait = delay }) {
+  if (target !== 'plain' && target !== 'hostinger') throw new Error('The build target must be hostinger (the website, with its server rules) or plain (only the site files, used by tests).');
   if (path.dirname(out) !== root || ['', '.', '..'].includes(path.basename(out))) {
     throw new Error('The output folder must be a new folder directly inside the repository.');
   }
@@ -111,7 +111,7 @@ async function main() {
       releaseFile: opt('--release-file'),
       apiBase: process.env.CONTENT_API_BASE?.replace(/\/+$/, ''),
       token: process.env.CONTENT_BUILD_TOKEN,
-      target: opt('--target') ?? 'vercel',
+      target: opt('--target') ?? 'hostinger',
     });
     const resultFile = opt('--result-file');
     if (resultFile) fs.writeFileSync(resultFile, JSON.stringify({ version: result.version, note: result.note ?? null, manifestId: result.manifestId }) + '\n');

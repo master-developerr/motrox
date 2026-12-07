@@ -2,13 +2,9 @@
  * Starts the website build for a newly published release. Runs on the Worker's two-minute timer.
  *
  * The database holds the queue: claim() hands out the newest release still waiting (once) and retires older
- * waiting ones. Two ways to start the build, chosen by the DEPLOY_PROVIDER variable (default "vercel"):
- *
- *  - "github": ask GitHub to run the "Deploy website" workflow (workflow_dispatch), which builds the site and uploads it to
- *    Hostinger. The token is a Worker secret (GITHUB_DISPATCH_TOKEN, a fine-grained token that may only run workflows in this
- *    one repository). It is never logged.
- *  - "vercel": call the Vercel project's deploy hook, whose address is a Worker secret (VERCEL_DEPLOY_HOOK_URL, never logged).
- *    Kept so the move to Hostinger can be undone by changing one variable.
+ * waiting ones. The build is started by asking GitHub to run the "Deploy website" workflow (workflow_dispatch), which builds
+ * the site and uploads it to Hostinger. The token is a Worker secret (GITHUB_DISPATCH_TOKEN, a fine-grained token that may
+ * only run workflows in this one repository). It is never logged.
  *
  * If the build cannot be started the release is marked failed with the reason, so the admin shows it and an owner can retry.
  * The build itself reports "ready" or "failed" later.
@@ -29,9 +25,6 @@ export interface DeployDeps {
   claim(): Promise<number | null>;
   /** set_release_deploy(version, 'failed', message) */
   markFailed(version: number, message: string): Promise<void>;
-  /** "github" starts the Hostinger deploy workflow; anything else (or nothing) uses the Vercel hook. */
-  provider?: string;
-  hookUrl?: string;
   github?: GithubDeploy;
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
   log(event: Record<string, unknown>): void;
@@ -76,33 +69,27 @@ export async function runDeploy(deps: DeployDeps): Promise<DeployResult> {
   }
   if (version === null) return 'none';
 
-  const useGithub = deps.provider === 'github';
-  let target: { url: string; init: RequestInit } | null;
-  if (useGithub) target = githubRequest(deps.github, version);
-  else target = deps.hookUrl ? { url: deps.hookUrl, init: { method: 'POST' } } : null;
-
+  const target = githubRequest(deps.github, version);
   if (!target) {
-    const why = useGithub
-      ? 'The website build is not connected yet: the GitHub connection (token and repository) is not set up.'
-      : 'The website build is not connected yet: the deploy hook is not set up.';
-    await deps.markFailed(version, why).catch(() => undefined);
-    deps.log({ job: 'deploy', version, provider: useGithub ? 'github' : 'vercel', result: 'not_configured' });
+    await deps
+      .markFailed(version, 'The website build is not connected yet: the GitHub connection (token and repository) is not set up.')
+      .catch(() => undefined);
+    deps.log({ job: 'deploy', version, provider: 'github', result: 'not_configured' });
     return 'not_configured';
   }
 
-  const provider = useGithub ? 'github' : 'vercel';
   try {
     const res = await deps.fetch(target.url, { ...target.init, signal: AbortSignal.timeout(deps.timeoutMs ?? 10000) });
     if (res.ok) {
-      deps.log({ job: 'deploy', version, provider, result: 'requested' });
+      deps.log({ job: 'deploy', version, provider: 'github', result: 'requested' });
       return 'requested';
     }
     await deps.markFailed(version, `The build service refused to start the build (HTTP ${res.status}).`).catch(() => undefined);
-    deps.log({ job: 'deploy', version, provider, result: 'refused', status: res.status });
+    deps.log({ job: 'deploy', version, provider: 'github', result: 'refused', status: res.status });
     return 'failed';
   } catch {
     await deps.markFailed(version, 'Could not reach the build service to start the build.').catch(() => undefined);
-    deps.log({ job: 'deploy', version, provider, result: 'unreachable' });
+    deps.log({ job: 'deploy', version, provider: 'github', result: 'unreachable' });
     return 'failed';
   }
 }

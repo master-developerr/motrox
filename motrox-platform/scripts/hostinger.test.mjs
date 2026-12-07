@@ -197,18 +197,18 @@ describe('the server rules: headers and caching', () => {
 describe('building for Hostinger', () => {
   const quiet = () => {};
   it('adds .htaccess and a manifest, changes no other file, and does not say "ready" itself', async () => {
-    const vercelOut = path.join(ROOT, '_t_vercel_' + process.pid);
+    const plainOut = path.join(ROOT, '_t_plain_' + process.pid);
     const hostOut = path.join(ROOT, '_t_host_' + process.pid);
-    made.push(vercelOut, hostOut);
+    made.push(plainOut, hostOut);
     const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
-    const a = await runBuild({ root: ROOT, out: vercelOut, log: quiet });
+    const a = await runBuild({ root: ROOT, out: plainOut, target: 'plain', log: quiet });
     const b = await runBuild({ root: ROOT, out: hostOut, target: 'hostinger', log: quiet, fetchImpl });
     expect(a.manifestId).toBeNull();
-    expect(fs.existsSync(path.join(vercelOut, '.htaccess'))).toBe(false);
-    const vercelFiles = walkFiles(vercelOut);
+    expect(fs.existsSync(path.join(plainOut, '.htaccess'))).toBe(false);
+    const plainFiles = walkFiles(plainOut);
     const hostFiles = walkFiles(hostOut);
-    expect(hostFiles.filter((f) => !vercelFiles.includes(f)).sort()).toEqual(['.deploy-manifest.json', '.htaccess']);
-    for (const f of vercelFiles) expect(fs.readFileSync(path.join(hostOut, f)).equals(fs.readFileSync(path.join(vercelOut, f))), f).toBe(true);
+    expect(hostFiles.filter((f) => !plainFiles.includes(f)).sort()).toEqual(['.deploy-manifest.json', '.htaccess']);
+    for (const f of plainFiles) expect(fs.readFileSync(path.join(hostOut, f)).equals(fs.readFileSync(path.join(plainOut, f))), f).toBe(true);
     const m = parseManifest(fs.readFileSync(path.join(hostOut, MANIFEST_NAME), 'utf8'));
     expect(m.id).toBe(b.manifestId);
     expect(Object.keys(m.files)).toContain('.htaccess');
@@ -217,7 +217,7 @@ describe('building for Hostinger', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   }, 60000);
   it('refuses an unknown target', async () => {
-    await expect(runBuild({ root: ROOT, out: path.join(ROOT, '_t_x_' + process.pid), target: 'netlify', log: quiet })).rejects.toThrow(/vercel or hostinger/);
+    await expect(runBuild({ root: ROOT, out: path.join(ROOT, '_t_x_' + process.pid), target: 'netlify', log: quiet })).rejects.toThrow(/hostinger .* or plain/);
   });
   it('with a release, it reports "failed" if the build fails, but never "ready" (the upload does that)', async () => {
     const out = path.join(ROOT, '_t_rep_' + process.pid);

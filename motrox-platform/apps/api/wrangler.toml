@@ -4,19 +4,16 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [vars]
-# Exact origins only: the website's real addresses (on Hostinger) and the Vercel preview (to be retired). The temporary Hostinger
-# address and staging.motroxauto.ae were removed Dec 6, 2026 (they no longer exist). The localhost entries are for development
-# and are removed when Vercel is retired.
-ALLOWED_ORIGINS = "https://www.motroxauto.ae,https://motroxauto.ae,https://motrox.vercel.app,http://localhost:3000,http://127.0.0.1:5500"
+# Exact origins only: the website's real addresses (on Hostinger). Nothing else may send an enquiry. For local testing, add a
+# localhost address for the run only (wrangler dev --var ALLOWED_ORIGINS:...), never in this file.
+ALLOWED_ORIGINS = "https://www.motroxauto.ae,https://motroxauto.ae"
 
-# Who builds the website when an owner publishes: "vercel" (the deploy hook) or "github" (the Hostinger deploy workflow,
-# motrox-platform/docs/hostinger.md). The switch is made here, in Git, so it is reviewed and can be undone by changing one word.
-DEPLOY_PROVIDER = "github"
+# Publish asks GitHub to run the Hostinger deploy workflow (motrox-platform/docs/hostinger.md).
 GITHUB_REPO = "master-developerr/motrox"
 GITHUB_DEPLOY_WORKFLOW = "deploy-site.yml"
 GITHUB_DEPLOY_REF = "main"
-# The admin may upload photos and videos to the media library (Phase 13): its new address on Hostinger, and the Vercel one until retired.
-ADMIN_ORIGINS = "https://admin.motroxauto.ae,https://admin-motrox.vercel.app,http://localhost:5173"
+# The admin (on Hostinger) may upload photos and videos to the media library (Phase 13).
+ADMIN_ORIGINS = "https://admin.motroxauto.ae"
 
 # Workers rate limiting binding: 10 lead requests per minute per key (IP).
 # Verify the syntax against current Cloudflare docs when deploying.
@@ -46,10 +43,9 @@ binding = "CF_VERSION_METADATA"
 
 # Secrets (set with `wrangler secret put`, never in this file):
 #   SUPABASE_URL, SUPABASE_SECRET_KEY, TURNSTILE_SECRET_KEY, HEALTHCHECK_KEEPALIVE_URL
-#   VERCEL_DEPLOY_HOOK_URL  starts the website build on Vercel when an owner publishes (Phase 13; docs/content.md). Only while DEPLOY_PROVIDER is "vercel"
-#   GITHUB_DISPATCH_TOKEN   starts the Hostinger deploy workflow: a fine-grained GitHub token for the one repository with only "Actions: Read and write" (docs/hostinger.md). Only while DEPLOY_PROVIDER is "github"
+#   GITHUB_DISPATCH_TOKEN   starts the Hostinger deploy workflow: a fine-grained GitHub token for the one repository with only "Actions: Read and write" (docs/hostinger.md)
 #   META_CAPI_TOKEN         Meta Conversions API access token (optional: without it only the browser pixel reports; see docs/tracking.md)
-#   CONTENT_BUILD_TOKEN     lets the website build report back (the same value is set on the website's Vercel project)
+#   CONTENT_BUILD_TOKEN     lets the website build report back (the same value is a GitHub Actions secret)
 #   SUPABASE_PUBLISHABLE_KEY  the public key (sb_publishable_...): used only to ask, as the signed-in person, whether they may upload
 
 # Photos and videos staff upload (Phase 13): a PRIVATE bucket; the Worker stores and serves the files.

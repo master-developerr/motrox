@@ -3,7 +3,7 @@ import type { CaptureRow, LeadRow } from '@motrox/shared';
 import { createApp, pageUrl, type Deps, type LogEvent } from './app';
 import type { MetaLeadEvent } from './meta';
 
-const ORIGIN = 'https://motrox.vercel.app';
+const ORIGIN = 'https://www.motroxauto.ae';
 const KEY = '6f1c2f3a-9b1e-4c52-8f0b-2a4d1c6e7f10';
 
 function setup(over: Partial<Deps> = {}) {
@@ -389,7 +389,7 @@ describe('Meta Conversions API from an enquiry', () => {
     expect(lead).toHaveBeenCalledOnce();
     expect(lead.mock.calls[0]![0]).toMatchObject({
       eventId: 'MX-6F1C2F3A', name: 'John Smith', phone: '+971501234567', email: 'sara@example.com', service: 'Brake service', ip: '203.0.113.9', userAgent: 'TestBrowser/1.0',
-      fbp: 'fb.1.1700000000000.1234567890', fbc: 'fb.1.1700000000000.AbCdEf1234567890', sourceUrl: 'https://motrox.vercel.app/offer/',
+      fbp: 'fb.1.1700000000000.1234567890', fbc: 'fb.1.1700000000000.AbCdEf1234567890', sourceUrl: 'https://www.motroxauto.ae/offer/',
     });
     expect(Math.abs(lead.mock.calls[0]![0].eventTime - Date.now() / 1000)).toBeLessThan(5);
   });
@@ -452,7 +452,7 @@ describe('Meta Conversions API from an enquiry', () => {
 
 describe('pageUrl', () => {
   it('turns the form\'s page into the address it was sent from, and falls back to the site root for anything odd', () => {
-    const o = 'https://motrox.vercel.app';
+    const o = 'https://www.motroxauto.ae';
     expect(pageUrl(o, 'index.html')).toBe(`${o}/`);
     expect(pageUrl(o, 'offer/index.html')).toBe(`${o}/offer/`);
     expect(pageUrl(o, 'contact.html')).toBe(`${o}/contact.html`);

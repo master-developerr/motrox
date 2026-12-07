@@ -12,7 +12,7 @@ import { createApp, type Deps } from './app';
  * Inputs are generated from a fixed seed, so a failure is reproducible.
  */
 
-const ORIGIN = 'https://motrox.vercel.app';
+const ORIGIN = 'https://www.motroxauto.ae';
 
 // small deterministic random generator (mulberry32)
 function rng(seed: number) {

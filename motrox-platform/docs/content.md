@@ -52,18 +52,18 @@ Enforced in the database (row security and owner-only functions that also demand
 
 ## How a change reaches the website
 
-> **Hosting moved to Hostinger (Dec 2026).** The website is now built by a GitHub Actions workflow and uploaded to Hostinger instead of being built by Vercel. The Worker starts that workflow (setting `DEPLOY_PROVIDER = "github"`) in place of calling the Vercel deploy hook. Everything else in this page is unchanged: the same build script, the same release, the same "ready or failed" report. The steps for the new route are in [hostinger.md](hostinger.md). The Vercel route below still works while `DEPLOY_PROVIDER` is `"vercel"` and is the fallback.
+> **Hosting (Dec 2026).** The website is built by a GitHub Actions workflow and uploaded to Hostinger. When an owner presses Publish, the Worker asks GitHub to run that workflow (it holds a GitHub token that can do nothing else). The steps are in [hostinger.md](hostinger.md).
 
 ```
 staff save an edit                    -> a draft (nothing public changes)
 owner presses Publish                 -> a numbered release (a frozen copy of every edit), state "Waiting to build"
-Worker timer (every 2 minutes)        -> claims the newest waiting release, calls the Vercel deploy hook, state "Building"
-website build on Vercel               -> reads the release from GET /api/v1/content/release
+Worker timer (every 2 minutes)        -> claims the newest waiting release, asks GitHub to run the "Deploy website" workflow, state "Building"
+the build on GitHub Actions            -> reads the release from GET /api/v1/content/release
                                       -> applies the edits to a copy of the pages (text, photos, titles, details)
                                       -> fetches the uploaded photos and videos the release uses and checks each one's fingerprint
                                       -> runs the SEO check
                                       -> reports ready or failed to POST /api/v1/content/build-report
-Vercel                                -> publishes the new site; if the build failed, the old site stays live
+the upload to Hostinger                -> puts the new site live; if the build failed, the old site stays live
 ```
 
 - A release with no edits builds the site **byte for byte as it is in the repository** (a test proves this on every change). The 52 page files are never changed by the CMS: pieces are found by what they say today, not by markers.
@@ -95,13 +95,13 @@ Nothing below changes the live website until the last step.
 1. **Apply migrations 012 to 016** (`supabase/migrations/`, in order) in the Supabase SQL Editor, then run the tests `supabase/tests/content.sql`, `overrides.sql`, `media.sql`, `gallery.sql` and `blog.sql` there (each rolls back and reports its checks). The admin Content screens work as soon as this is done, but Publish only queues a build.
 2. **Create the media bucket** in Cloudflare: R2, create bucket `motrox-media`, **leave public access off**. (Do this before deploying the Worker: it is connected to the bucket.)
 3. **Set the Worker secrets** from `apps/api`: `npx wrangler secret put SUPABASE_PUBLISHABLE_KEY` (the public `sb_publishable_...` key from Supabase, the same one the admin uses), then **deploy the Worker** (`npx wrangler deploy`) so the new routes, uploads and the build trigger exist.
-4. **Make a deploy hook** in the website's Vercel project: Settings, Git, Deploy Hooks, name `content-publish`, branch `main`. Copy its address. From `apps/api` run `npx wrangler secret put VERCEL_DEPLOY_HOOK_URL` and paste it at the prompt (it is a secret: never in chat or Git).
-5. **Make a build token**: any random string of 32 or more characters. Set it twice: `npx wrangler secret put CONTENT_BUILD_TOKEN` (Worker), and as an environment variable `CONTENT_BUILD_TOKEN` on the **website** Vercel project. Also add `CONTENT_API_BASE` = `https://motrox-api.motrox-api.workers.dev/api/v1` there (not secret).
-6. **Admin settings (optional):** the admin shows the website's photos from `https://motrox.vercel.app`. When the real domain goes live, set `VITE_SITE_BASE` on the admin Vercel project to it (and add it to the admin's `img-src` in `vercel.json`).
-7. **Switch the website project to the build** (the one step that changes how the site is served). Website Vercel project, Settings, Build and Deployment: Build Command `node motrox-platform/scripts/build-site.mjs`, Output Directory `_site`, Install Command empty (the build uses only Node built-ins). Redeploy. The first build has no edits, so the site must be identical; check a few pages.
+4. **Connect GitHub:** make a fine-grained GitHub token for the one repository with only "Actions: Read and write", and set it as the Worker secret: from `apps/api` run `npx wrangler secret put GITHUB_DISPATCH_TOKEN` and paste it at the prompt (a secret: never in chat or Git). Details in [hostinger.md](hostinger.md).
+5. **Make a build token**: any random string of 32 or more characters. Set it twice: `npx wrangler secret put CONTENT_BUILD_TOKEN` (Worker), and as the GitHub repository secret `CONTENT_BUILD_TOKEN`. Also set the GitHub repository variable `CONTENT_API_BASE` = `https://motrox-api.motrox-api.workers.dev/api/v1` (not secret).
+6. **Admin settings:** the admin shows the website's photos and styles from the address in `VITE_SITE_BASE` (set in the GitHub environment `admin`, `https://www.motroxauto.ae`). That address must also be in the admin's `img-src`, `style-src` and `font-src` in `hosting/admin.htaccess`.
+7. **Switch the website deploy on** (the one step that changes how the site is served): set the repository variable `HOSTINGER_DEPLOY` to `true` as described in [hostinger.md](hostinger.md). The first build has no edits, so the site must be identical; check a few pages.
 8. **First real test**: change a sentence and a photo description on a page, Publish, and watch the release go Waiting, Building, Built; check the website; restore the previous release.
 
-**Rollback at any time:** in the website's Vercel project clear the Build Command and Output Directory (back to serving the repository as static files) and redeploy, or promote an earlier deployment. The admin and the database are untouched by this.
+**Rollback at any time:** restore an earlier release in the admin (it publishes it again), or run "Deploy website" from an earlier commit. The admin and the database are untouched by this.
 
 ## For developers
 
@@ -114,15 +114,15 @@ Nothing below changes the live website until the last step.
 | What you see | Meaning | Do |
 | --- | --- | --- |
 | Release stays "Waiting to build" | The Worker timer has not run yet (2 minutes), or the Worker was not deployed | Wait; check the Worker is deployed |
-| "Failed: the deploy hook is not set up" | `VERCEL_DEPLOY_HOOK_URL` is missing | Step 4, then **Try the build again** |
-| Stays "Building" for over 15 minutes | The build is not reporting back, or the Vercel build is stuck | Check `CONTENT_BUILD_TOKEN` matches on both sides; look at the Vercel build log |
+| "Failed: The website build is not connected yet: the GitHub connection..." | `GITHUB_DISPATCH_TOKEN` or the repository name is missing on the Worker | Step 4, then **Try the build again** |
+| Stays "Building" for over 15 minutes | The build is not reporting back, or the GitHub run is stuck | Check `CONTENT_BUILD_TOKEN` matches on both sides; open the "Deploy website" run in GitHub, Actions |
 | "Failed: The SEO check stopped the build: ..." | A page would hurt search results; the message names it | Fix the page or the value, then publish again. The live site was not changed |
 | "Failed: the pages no longer match the starting content" | Someone edited a page so a phone number, email or address is no longer where the build expects it | A developer fixes the page; see `scripts/site-build/apply.mjs` |
 | "Failed: ... does not match what was uploaded" | An uploaded file was damaged or replaced in the bucket | Upload the photo or video again and use the new one |
 | "Built, but N edits no longer match a place on the pages" | A page was changed after those edits were made | Open the page in the editor and make the edit again, or reset it |
 | "Uploads are not switched on yet" | The bucket or `SUPABASE_PUBLISHABLE_KEY` is not set up on the Worker | Steps 2 and 3 |
-| The page preview shows plain, unstyled text | The admin could not reach the website to load its styles (website down or address changed) | Check the website is up; if the website address changed, set `VITE_SITE_BASE` and update the admin's security policy in `vercel.json` |
-| "Could not read the latest release" in the Vercel log | The API was unreachable at build time. The live site was not changed | Rebuild when the API is back |
+| The page preview shows plain, unstyled text | The admin could not reach the website to load its styles (website down or address changed) | Check the website is up; if the website address changed, set `VITE_SITE_BASE` and update the admin's security policy in `hosting/admin.htaccess` |
+| "Could not read the latest release" in the build log | The API was unreachable at build time. The live site was not changed | Rebuild when the API is back |
 
 ## Developer notes: gallery and blog seeds
 

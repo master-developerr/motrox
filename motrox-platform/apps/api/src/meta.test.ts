@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildPayload, phoneDigits, sendLead, sha256Hex, type MetaDeps, type MetaLeadEvent } from './meta';
 
 const EV: MetaLeadEvent = {
-  eventId: 'MX-ABCD1234', eventTime: 1_764_500_000, sourceUrl: 'https://motrox.vercel.app/contact.html', name: 'Sara Khan', phone: '+971 50 123 4567',
+  eventId: 'MX-ABCD1234', eventTime: 1_764_500_000, sourceUrl: 'https://www.motroxauto.ae/contact.html', name: 'Sara Khan', phone: '+971 50 123 4567',
   email: 'Sara@Example.com ', service: 'Brake service', formVariant: 'inline', ip: '203.0.113.9', userAgent: 'Mozilla/5.0 Test', fbp: 'fb.1.1700000000000.1234567890',
   fbc: 'fb.1.1700000000000.AbCdEf1234567890',
 };
@@ -41,7 +41,7 @@ describe('the Lead event', () => {
   it('has the same name and event id the browser pixel uses, so Meta counts the pair once', async () => {
     const p = (await buildPayload(EV, { pixelId: '1234567890123456' })) as any;
     expect(p.data).toHaveLength(1);
-    expect(p.data[0]).toMatchObject({ event_name: 'Lead', event_id: 'MX-ABCD1234', event_time: 1_764_500_000, action_source: 'website', event_source_url: 'https://motrox.vercel.app/contact.html' });
+    expect(p.data[0]).toMatchObject({ event_name: 'Lead', event_id: 'MX-ABCD1234', event_time: 1_764_500_000, action_source: 'website', event_source_url: 'https://www.motroxauto.ae/contact.html' });
   });
   it('hashes the customer: lowercase email, digits-only phone, lowercase first and last name, country and an id', async () => {
     const u = ((await buildPayload(EV, { pixelId: '1' })) as any).data[0].user_data;

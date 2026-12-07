@@ -1,8 +1,7 @@
 # Motrox admin: server rules for Hostinger (LiteSpeed reads .htaccess like Apache).
 # This file lives in the repository (motrox-platform/hosting/admin.htaccess). The admin deploy copies it to the top of the admin
 # folder as .htaccess (scripts/add-admin-hosting-files.mjs). Do not edit it on the server: the next deploy replaces it.
-# It does the same job as the admin's old Vercel settings (vercel.json): open any page address by loading the app, the same
-# security headers and Content-Security-Policy, and never let search engines in. It never touches email: mail lives in DNS.
+# It opens any page address by loading the app, sends the admin's security headers and Content-Security-Policy, and never lets search engines in. It never touches email: mail lives in DNS.
 #
 # The admin folder sits inside the website's public folder (Hostinger forces custom subdomain folders to), so this file also
 # replaces the website's rules for everything below it: the website's cache rules and security headers are overridden here.
@@ -30,7 +29,7 @@ RewriteRule ^\.deploy-manifest\.json$ - [L]
 RewriteRule (^|/)\. - [F,L]
 
 # The admin is one app: every address that is not a real file or folder loads index.html and the app shows the right screen
-# (the same as the page-reload rule in vercel.json).
+# (the page-reload rule of a single-page app).
 RewriteRule ^index\.html$ - [L]
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
@@ -49,7 +48,7 @@ AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript appl
 </IfModule>
 
 <IfModule mod_headers.c>
-# The same eight headers as vercel.json. "set" replaces anything the website's rules above this folder already set.
+# The eight security headers. "set" replaces anything the website's rules above this folder already set.
 Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://www.motroxauto.ae; img-src 'self' data: https://www.motroxauto.ae https://motrox-api.motrox-api.workers.dev; media-src 'self' https://motrox-api.motrox-api.workers.dev; font-src 'self' https://www.motroxauto.ae; connect-src 'self' https://gfiwhndaaepcvmpvvwcr.supabase.co wss://gfiwhndaaepcvmpvvwcr.supabase.co https://motrox-api.motrox-api.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 Header always set X-Content-Type-Options "nosniff"
 Header always set X-Frame-Options "DENY"

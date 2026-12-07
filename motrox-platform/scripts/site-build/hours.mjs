@@ -1,5 +1,5 @@
 // Opening hours: validation, the text shown on the contact page, and the structured data Google reads.
-// Plain JavaScript with no dependencies, so the website build can run on Vercel without an install step.
+// Plain JavaScript with no dependencies, so the website build can run on GitHub Actions without an install step.
 // The admin screen has its own copy of formatHours (packages/shared/src/content.ts); a test keeps them identical.
 
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

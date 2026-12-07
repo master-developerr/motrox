@@ -51,7 +51,7 @@ describe('tracking is off unless it is configured and the address is listed', ()
     expect(s.w.dataLayer).toBeUndefined();
   });
   it('does nothing on an address that is not listed (for example a test preview)', async () => {
-    const s = await open({ url: 'https://some-preview.vercel.app/' });
+    const s = await open({ url: 'https://some-preview.example.test/' });
     expect(s.d.querySelector('.mx-consent')).toBeNull();
     expect(s.w.dataLayer).toBeUndefined();
   });
@@ -302,7 +302,7 @@ describe('the pages themselves', () => {
     expect(t.posthogKey).toMatch(/^phc_[A-Za-z0-9]{20,80}$/);
     expect(t.posthogHost).toBe('https://eu.i.posthog.com');
     expect(t.clarityId).toMatch(/^[a-z0-9]{6,20}$/);
-    for (const h of [...t.gtmHosts, ...t.hosts]) expect(h).toMatch(/^(www\.)?motroxauto\.ae$|^motrox\.vercel\.app$/);
-    expect(t.gtmHosts).not.toContain('motrox.vercel.app');
+    for (const h of [...t.gtmHosts, ...t.hosts]) expect(h).toMatch(/^(www\.)?motroxauto\.ae$/);
+    expect(t.gtmHosts).toEqual(['www.motroxauto.ae', 'motroxauto.ae']);
   });
 });

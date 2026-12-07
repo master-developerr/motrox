@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp, type Deps } from './app';
 import { imageSize, LIMITS, sniff, type MediaDeps, type NewMedia } from './media';
 
-const ADMIN = 'https://admin-motrox.vercel.app';
+const ADMIN = 'https://admin.motroxauto.ae';
 
 // tiny files that carry just what the checks read: the type signature and the size header
 const ascii = (b: Uint8Array, at: number, s: string) => [...s].forEach((c, i) => (b[at + i] = c.charCodeAt(0)));
@@ -51,7 +51,7 @@ function setup(over: Partial<MediaDeps> = {}, withMedia = true) {
     ...over,
   };
   const deps: Deps = {
-    allowedOrigins: ['https://motrox.vercel.app'],
+    allowedOrigins: ['https://www.motroxauto.ae'],
     createLead: async () => ({ reference: 'MX-00000000', inserted: true }),
     verifyTurnstile: async () => 'pass',
     rateLimit: async () => true,
@@ -135,7 +135,7 @@ describe('POST /api/v1/media', () => {
   it('only accepts uploads from the admin, from a signed-in staff member', async () => {
     const { app, store } = setup();
     expect((await upload(app, { parts: twoPhotos(), headers: { Origin: 'https://evil.test' } })).status).toBe(403);
-    expect((await upload(app, { parts: twoPhotos(), headers: { Origin: 'https://motrox.vercel.app' } })).status).toBe(403);
+    expect((await upload(app, { parts: twoPhotos(), headers: { Origin: 'https://www.motroxauto.ae' } })).status).toBe(403);
     expect((await upload(app, { parts: twoPhotos(), headers: { Authorization: '' } })).status).toBe(401);
     const denied = setup({ canUpload: async () => false });
     expect((await upload(denied.app, { parts: twoPhotos() })).status).toBe(403);

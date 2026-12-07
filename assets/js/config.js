@@ -22,12 +22,12 @@ window.MOTROX_CONFIG = {
     clarityId: 'zla8lbx717',                /* Microsoft Clarity project id */
     /* Google tags run only on the real address, so test visits never reach the Analytics or Ads numbers. */
     gtmHosts: ['www.motroxauto.ae', 'motroxauto.ae'],
-    /* PostHog and Clarity may also run on the preview address while testing. */
-    hosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app'],
-    /* The Meta Pixel runs on these addresses only (the preview too, so it can be tested with Meta's Test Events screen). */
-    metaHosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app'],
-    /* Google Analytics (from the admin) runs on these addresses. Visits to a "test" address are marked as developer traffic, so they can be left out of reports. */
-    gaHosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app'],
-    gaTestHosts: ['motrox.vercel.app']
+    /* PostHog and Clarity run on these addresses only. */
+    hosts: ['www.motroxauto.ae', 'motroxauto.ae'],
+    /* The Meta Pixel runs on these addresses only. (To test it, use Meta's Test Events screen with a test event code.) */
+    metaHosts: ['www.motroxauto.ae', 'motroxauto.ae'],
+    /* Google Analytics (from the admin) runs on these addresses. An address listed in gaTestHosts (none today) is marked as developer traffic, so it can be left out of reports. */
+    gaHosts: ['www.motroxauto.ae', 'motroxauto.ae'],
+    gaTestHosts: []
   }
 };

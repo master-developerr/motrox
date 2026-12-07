@@ -2,7 +2,7 @@ name: Deploy website
 
 # Builds the public website and uploads it to Hostinger (motrox-platform/docs/hostinger.md). Started by:
 #   - the Worker, when an owner presses Publish in the admin (it asks GitHub to run this; its token can do nothing else)
-#   - a push to main that changes the website itself (the same as Vercel did)
+#   - a push to main that changes the website itself (a page, assets, the build scripts)
 #   - a person, from the Actions tab (Run workflow); "dry run" only shows what would be uploaded
 #
 # Off until the repository variable HOSTINGER_DEPLOY is "true". The repository variable DEPLOY_TARGET says where it goes:

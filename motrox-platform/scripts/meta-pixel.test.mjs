@@ -178,7 +178,7 @@ describe('with the real home page and enquiry form', () => {
     w.HTMLElement.prototype.scrollIntoView = function () {};
     w.open = vi.fn(() => ({}));
     w.document.cookie = '_fbp=fb.1.1700000000000.1234567890';
-    w.eval(read('assets/js/config.js').replace("metaPixelId: ''", `metaPixelId: '${ID}'`).replace("metaHosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app']", "metaHosts: ['www.example-motrox.test']"));
+    w.eval(read('assets/js/config.js').replace("metaPixelId: ''", `metaPixelId: '${ID}'`).replace("metaHosts: ['www.motroxauto.ae', 'motroxauto.ae']", "metaHosts: ['www.example-motrox.test']"));
     w.eval(trackingJs);
     w.eval(siteJs);
     const form = w.document.querySelector('form[data-inquiry]');
@@ -203,6 +203,6 @@ describe('the shipped configuration', () => {
     const t = w.MOTROX_CONFIG.tracking;
     expect(t.metaPixelId).toBe('');
     expect(t.metaWaitConsent).toBe(false);
-    expect(t.metaHosts).toEqual(['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app']);
+    expect(t.metaHosts).toEqual(['www.motroxauto.ae', 'motroxauto.ae']);
   });
 });
