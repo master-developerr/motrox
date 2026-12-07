@@ -12,8 +12,6 @@ export interface Env {
   SUPABASE_SECRET_KEY: string; // Worker secret. Never in the website or admin.
   TURNSTILE_SECRET_KEY?: string; // Worker secret
   HEALTHCHECK_KEEPALIVE_URL?: string; // Worker secret: Healthchecks.io ping address for the daily keep-alive
-  VERCEL_DEPLOY_HOOK_URL?: string; // Worker secret: starts a website build on Vercel when an owner publishes (Phase 13)
-  DEPLOY_PROVIDER?: string; // "github" starts the Hostinger deploy workflow; anything else (or unset) uses the Vercel hook
   GITHUB_DISPATCH_TOKEN?: string; // Worker secret: fine-grained token that may only run workflows (Actions: write) in the one repository
   GITHUB_REPO?: string; // "owner/name" of the repository that holds the deploy workflow
   GITHUB_DEPLOY_WORKFLOW?: string; // workflow file, default deploy-site.yml
@@ -23,7 +21,7 @@ export interface Env {
   CF_VERSION_METADATA?: { id: string }; // the running Worker version, recorded for the System screen (Phase 17)
   MEDIA?: R2Bucket; // private R2 bucket for uploaded photos and videos (Phase 13)
   META_CAPI_TOKEN?: string; // Worker secret: Meta Conversions API access token. Without it the pixel's server-side copy is not sent (the admin says so)
-  CONTENT_BUILD_TOKEN?: string; // Worker secret: lets the website build report back; the same value is set on the website's Vercel project
+  CONTENT_BUILD_TOKEN?: string; // Worker secret: lets the website build report back; the same value is a GitHub Actions secret
   ALLOWED_ORIGINS: string; // comma-separated exact origins
   LEAD_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
   CAPTURE_LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
@@ -209,8 +207,6 @@ export default {
           async markFailed(version, message) {
             await db.rpc('set_release_deploy', { p_version: version, p_state: 'failed', p_message: message });
           },
-          provider: env.DEPLOY_PROVIDER,
-          hookUrl: env.VERCEL_DEPLOY_HOOK_URL,
           github: { repo: env.GITHUB_REPO, token: env.GITHUB_DISPATCH_TOKEN, workflow: env.GITHUB_DEPLOY_WORKFLOW, ref: env.GITHUB_DEPLOY_REF },
           fetch: (url, init) => fetch(url, init),
           log: (e) => console.log(JSON.stringify(e)),

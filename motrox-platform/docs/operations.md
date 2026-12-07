@@ -29,7 +29,7 @@ Nothing here goes in the repository (it is public). Add them under GitHub, Setti
 | `HEALTHCHECK_KEEPALIVE_URL` | Worker secret | Healthchecks.io address for the keep-alive. |
 | `META_CAPI_TOKEN` | Worker secret | Meta Conversions API access token (Events Manager, your pixel, Settings, Conversions API, Generate access token). Set with `npx wrangler secret put META_CAPI_TOKEN`. Without it the pixel still works in the browser and the admin says the server-side copy is not being sent. |
 
-The **private** backup key (`AGE-SECRET-KEY-...`) is never given to GitHub, Cloudflare, Vercel or any tool. You keep it offline: a password manager entry plus a printed copy somewhere safe. **If it is lost, the backups cannot be opened.**
+The **private** backup key (`AGE-SECRET-KEY-...`) is never given to GitHub, Cloudflare or any tool. You keep it offline: a password manager entry plus a printed copy somewhere safe. **If it is lost, the backups cannot be opened.**
 
 ### Make the backup key (once, on your own computer)
 
@@ -91,7 +91,7 @@ The `public` schema (enquiries, staff, access requests, invites, activity log), 
 
 1. Create a new Supabase project and re-apply `supabase/migrations/001` to `007` in order (SQL Editor).
 2. Restore the data into it from the newest backup (ask for help; this is a data-only restore of the `public` tables and `auth.users`).
-3. Re-set Auth settings (Google provider, redirect URLs, password length), the Worker secrets, and the Vercel variables with the new project's URL and keys.
+3. Re-set Auth settings (Google provider, redirect URLs, password length), the Worker secrets, and the admin's GitHub environment variables (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`) with the new project's URL and keys.
 
 ## Where backups live, how long they are kept, and moving them
 

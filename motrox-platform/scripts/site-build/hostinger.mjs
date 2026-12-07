@@ -3,7 +3,7 @@
 //  2. .deploy-manifest.json: a fingerprint (SHA-256 and size) of every file in the site. The deploy step compares it with the one
 //     already on the server, so only changed files are uploaded, only files this deploy once put there are ever removed, and the
 //     upload can be checked afterwards by reading the manifest back over https.
-// Nothing here runs for the Vercel build: the site there is byte for byte what it was.
+// Nothing here runs for the plain build (--target plain, used by tests): the site there is byte for byte what it was.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';

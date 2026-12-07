@@ -175,7 +175,7 @@ describe('the shipped configuration', () => {
     const t = w.MOTROX_CONFIG.tracking;
     expect(t.gaId).toBe('');
     expect(t.gaWaitConsent).toBe(false);
-    expect(t.gaHosts).toEqual(['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app']);
-    expect(t.gaTestHosts).toEqual(['motrox.vercel.app']);
+    expect(t.gaHosts).toEqual(['www.motroxauto.ae', 'motroxauto.ae']);
+    expect(t.gaTestHosts).toEqual([]);
   });
 });

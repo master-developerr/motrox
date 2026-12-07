@@ -126,7 +126,6 @@ function GoogleAnalyticsContent() {
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <p>In Tag Manager, open the container, then <b>Tags</b>. If there is a <b>Google Analytics: GA4 Configuration</b> tag (or a GA4 Event tag), <b>pause or delete it</b>, so only this screen sends to Google Analytics. Keep the <b>Google Ads</b> tags: Ads conversions stay in Tag Manager.</p>
-              <p className="text-gunmetal">Visits to the test address (<span className="font-mono">motrox.vercel.app</span>) are marked as developer traffic, so you can keep them out of your reports.</p>
             </CardContent>
           </Card>
 

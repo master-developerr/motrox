@@ -18,7 +18,7 @@ How visitor measurement works on the Motrox website. The code is `assets/js/trac
 | `posthogKey`, `posthogHost` | PostHog project key (`phc_...`, public) and region host (`https://eu.i.posthog.com` or `https://us.i.posthog.com`). |
 | `clarityId` | Microsoft Clarity project id (public). |
 | `gtmHosts` | Addresses where Google tags run. **Only the real domain**, so test visits never reach the Analytics or Ads numbers. |
-| `hosts` | Addresses where PostHog and Clarity run (the real domain and the Vercel preview, so they can be tested). |
+| `hosts` | Addresses where PostHog and Clarity run (the real domain). |
 
 All values are public. Putting a key in `config.js` is safe.
 
@@ -64,7 +64,7 @@ Set from the admin, **Content, Google Analytics** (owners only), the same way as
 - **Consent.** The owner chooses (default: do not wait). *Not waiting*: the tag loads on every visit with **analytics storage granted and advertising storage, ad user data and ad personalization denied**, except for a visitor who pressed "No thanks" earlier or whose browser sends Global Privacy Control; "Accept" grants all four; a later "No thanks" denies all four and switches the tag off (`ga-disable-G-…`). *Waiting*: it loads only after Accept. The banner text names Google Analytics when it starts at once (and the Meta Pixel when that does too). The privacy policy must describe whichever is chosen.
 - **Events.** `page_view` is sent by the Google tag itself (the site does not send it a second time). `service_view` is `view_item` (which service). `generate_lead`, `whatsapp_click`, `phone_click`, `offer_whatsapp_send`, `enquiry_form_started`, `offer_quiz_step` and `promotion_clicked` go with the same names and the same allow-listed properties as every other tool: never a name, phone, email, message or click id. In GA4, mark `generate_lead`, `whatsapp_click`, `phone_click` and `offer_whatsapp_send` as **key events** (Admin, Events).
 - **No double counting.** Tag Manager stays on the site for Google Ads conversions. Its container must **not** also hold a GA4 Configuration or GA4 Event tag for the same property, or every visit and event is counted twice. The admin screen says so.
-- **Testing.** On `motrox.vercel.app` every visit is marked `traffic_type: developer` with debug mode on, so it appears in Analytics, Admin, **DebugView**, and can be excluded from reports with GA4's *Developer traffic* data filter. On the real address nothing is marked.
+- **Testing.** An address listed in `gaTestHosts` (none today) has every visit marked `traffic_type: developer` with debug mode on, so it appears in Analytics, Admin, **DebugView**, and can be excluded from reports with GA4's *Developer traffic* data filter. On the real address nothing is marked.
 - **Not built (yet).** Server-side (Measurement Protocol) events and Google Ads enhanced conversions: the enquiry reaches Google Ads through the browser event in Tag Manager only.
 
 ## Google Tag Manager setup (done in the container, not in code)

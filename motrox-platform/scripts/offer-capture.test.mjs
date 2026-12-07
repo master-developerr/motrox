@@ -19,7 +19,7 @@ const QUIZ = `<form id="bkb"><section class="bkq-pane">
   <a id="bkSend" href="https://wa.me/971585882654">Send</a></section></form>`;
 
 function setup({ config = { apiBase: 'https://api.test/api/v1' }, pending = '' } = {}) {
-  const dom = new JSDOM(`<!doctype html><body>${QUIZ}</body>`, { url: 'https://motrox.vercel.app/offer/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const dom = new JSDOM(`<!doctype html><body>${QUIZ}</body>`, { url: 'https://www.motroxauto.ae/offer/', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const calls = [];
   w.MOTROX_CONFIG = config;

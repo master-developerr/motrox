@@ -1,4 +1,4 @@
-// The admin on Hostinger (admin.motroxauto.ae): its server rules must do what vercel.json did, the deploy workflow must stay off until
+// The admin on Hostinger (admin.motroxauto.ae): its server rules must send the security headers and load the app on any address, the deploy workflow must stay off until
 // switched on and must only ever write to the admin's own folder, and the website's rules must keep the admin folder out of the website.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -10,7 +10,6 @@ import { MANIFEST_NAME, parseManifest } from './site-build/hostinger.mjs';
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
 const ADMIN = read('../hosting/admin.htaccess');
 const SITE = read('../hosting/site.htaccess');
-const VERCEL = JSON.parse(read('../vercel.json'));
 const WORKFLOW = read('../../.github/workflows/deploy-admin.yml');
 const made = [];
 afterAll(() => made.forEach((d) => fs.rmSync(d, { recursive: true, force: true })));
@@ -21,18 +20,24 @@ function headers(text) {
   for (const m of text.matchAll(/^Header always set (\S+) "(.*)"$/gm)) out[m[1]] = m[2];
   return out;
 }
-const vercelHeaders = Object.fromEntries(VERCEL.headers.flatMap((h) => h.headers).map((h) => [h.key, h.value]));
+// The eight security headers the admin has always sent (they came from the old Vercel settings and are pinned here).
+const EXPECTED_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
 
-describe('admin server rules (hosting/admin.htaccess) do what vercel.json did', () => {
-  it('sets the same eight security headers; the policy differs only by dropping the old Vercel preview address', () => {
+describe('admin server rules (hosting/admin.htaccess)', () => {
+  it('sets the eight security headers: seven fixed ones and the Content-Security-Policy, and no mention of the retired host', () => {
     const mine = headers(ADMIN);
-    expect(Object.keys(mine).sort()).toEqual(Object.keys(vercelHeaders).sort());
-    for (const [name, value] of Object.entries(vercelHeaders)) {
-      if (name === 'Content-Security-Policy') continue;
-      expect(mine[name], name).toBe(value);
-    }
-    expect(mine['Content-Security-Policy']).toBe(vercelHeaders['Content-Security-Policy'].replaceAll('https://motrox.vercel.app ', '').replaceAll(' https://motrox.vercel.app', ''));
+    expect(Object.keys(mine).sort()).toEqual([...Object.keys(EXPECTED_HEADERS), 'Content-Security-Policy'].sort());
+    for (const [name, value] of Object.entries(EXPECTED_HEADERS)) expect(mine[name], name).toBe(value);
     expect(mine['Content-Security-Policy']).not.toContain('vercel');
+    expect(ADMIN.toLowerCase()).not.toContain('vercel');
   });
 
   it('keeps the policy tight: scripts only from itself, connections only to Supabase and its own Worker, no wildcards', () => {

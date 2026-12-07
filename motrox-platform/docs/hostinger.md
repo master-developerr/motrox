@@ -2,13 +2,13 @@
 
 The domain `motroxauto.ae` is registered at Tasjeel, its DNS and business email are at Hostinger, and the website is hosted on Hostinger shared hosting. The old website is still the one served there. This page is how the new website gets there, stays there, and how to go back.
 
-**What changes and what does not.** Only *where the website is built and served* changes: Vercel is replaced by GitHub Actions plus Hostinger. The admin (on Vercel), the database (Supabase), the API (Cloudflare Worker), the backups and the email are untouched. No DNS record changes, because `www.motroxauto.ae` already points at Hostinger: switching to the new site is replacing the files in the website folder.
+**What this covers.** The website is built by GitHub Actions and served from Hostinger; the admin is served from Hostinger too (see "The admin on Hostinger" below). The database (Supabase), the API (Cloudflare Worker), the backups and the email are separate. No DNS record changes are needed, because `www.motroxauto.ae` already points at Hostinger: publishing replaces the files in the website folder.
 
 ## How a change reaches the website now
 
 ```
 owner presses Publish            -> a numbered release, "Waiting to build"            (unchanged)
-Worker timer (every 2 minutes)   -> claims the release, asks GitHub to run "Deploy website"  (was: the Vercel deploy hook)
+Worker timer (every 2 minutes)   -> claims the release, asks GitHub to run "Deploy website"
 GitHub Actions                   -> node motrox-platform/scripts/build-site.mjs --target hostinger   (the same build as before, plus .htaccess and a file manifest)
                                  -> deploy-hostinger.mjs uploads only the files that changed (SFTP, or FTPS)
                                  -> reads the manifest back over https and checks it is this build
@@ -16,7 +16,7 @@ GitHub Actions                   -> node motrox-platform/scripts/build-site.mjs 
 Hostinger                        -> serves the new files; if the build or upload failed, the old files stay live
 ```
 
-A push to `main` that changes the website itself (a page, `assets/`, the build scripts) runs the same workflow, as Vercel did.
+A push to `main` that changes the website itself (a page, `assets/`, the build scripts) runs the same workflow.
 
 **Safety rules built into the upload** (`scripts/site-build/deploy-plan.mjs`, 50 tests):
 
@@ -59,7 +59,7 @@ Repository **Settings, Secrets and variables, Actions**:
 | Repository variable | `HOSTINGER_DEPLOY` | `true` (the switch: nothing runs until this is set) |
 | Repository variable | `DEPLOY_TARGET` | `staging` now; `production` at cutover |
 | Repository variable | `CONTENT_API_BASE` | `https://motrox-api.motrox-api.workers.dev/api/v1` |
-| Repository secret | `CONTENT_BUILD_TOKEN` | the same value as on the Worker and the old Vercel project |
+| Repository secret | `CONTENT_BUILD_TOKEN` | the same value as on the Worker |
 
 Then **Settings, Environments, New environment** named `staging` (and later `production`), each with its own:
 
@@ -76,13 +76,13 @@ Then **Settings, Environments, New environment** named `staging` (and later `pro
 | Environment secret | `HOSTINGER_PASSWORD` | the account's password |
 | Environment secret | `HOSTINGER_KNOWN_HOSTS` | the host key line I give you (SFTP only) |
 
-### C. The Worker (so Publish starts this instead of Vercel)
+### C. The Worker (so Publish starts this workflow)
 
 1. Make a **fine-grained token**: GitHub, Settings, Developer settings, Personal access tokens, Fine-grained. Only this repository; permission **Actions: Read and write** and nothing else; expiry 1 year (put the date in your calendar).
 2. From `apps/api`: `npx wrangler secret put GITHUB_DISPATCH_TOKEN` and paste the token **before pressing Enter**.
-3. In `wrangler.toml` change `DEPLOY_PROVIDER = "vercel"` to `"github"` in a pull request; after you say "merge" I deploy the Worker. (`ALLOWED_ORIGINS` already lists the real and staging addresses; it takes effect with that same deploy.)
+3. `wrangler.toml` holds the repository, workflow and branch names (`GITHUB_REPO`, `GITHUB_DEPLOY_WORKFLOW`, `GITHUB_DEPLOY_REF`); change them only in a pull request, and after you say "merge" I deploy the Worker.
 
-Until step 3, Publish keeps using Vercel and nothing about the live site changes.
+Until step 2 is done, Publish marks the release failed with a plain message and nothing about the live site changes.
 
 ### D. First runs
 
@@ -101,7 +101,7 @@ Do this only after staging has passed, in a quiet hour. DNS does not change.
 4. Set `DEPLOY_TARGET` to `production` and run the workflow once by hand (**dry run** first).
 5. **Purge the Hostinger CDN cache** (hPanel, the website, CDN, Purge). The old site was cached for a week.
 6. **Smoke test** (blueprint C8): the home page, a service page, the offer page, a blog post; five old addresses redirect once; send a test enquiry and see it in the admin; Google Tag Assistant / DebugView shows the tags; email sent and received; admin sign-in with two-factor.
-7. Tell me: I add the real addresses to the Turnstile widget's allowed hostnames list (you do that in the Cloudflare dashboard), set `noindex` on or retire the Vercel preview, update the plan, and submit the sitemap in Search Console (you add the property).
+7. Tell me: I update the plan, and you add the real addresses to the Turnstile widget's allowed hostnames list (in the Cloudflare dashboard) and submit the sitemap in Search Console (you add the property).
 
 **Rollback (any time in the first 30 days):** hPanel, File Manager, `public_html`: delete everything, upload the zip from step 1 and **Extract**. Set `DEPLOY_TARGET` back to `staging` (or `HOSTINGER_DEPLOY` to `false`) so a publish does not put the new site back. The admin, database and email are not affected. For a content mistake you do not need this: restore the previous release in the admin (Content, Releases, Restore) and publish.
 
@@ -113,7 +113,7 @@ The admin is built and uploaded by its own workflow, **Deploy admin** (`.github/
 | --- | --- |
 | Address | `https://admin.motroxauto.ae` (a subdomain of the website's hosting, made in hPanel; Hostinger puts its folder inside `public_html`) |
 | Folder | `domains/motroxauto.ae/public_html/admin` |
-| Server rules | `hosting/admin.htaccess` (copied into the folder as `.htaccess` by `scripts/add-admin-hosting-files.mjs`): page-reload rule, the same eight security headers and Content-Security-Policy as the old `vercel.json`, no-index, no caching of the page |
+| Server rules | `hosting/admin.htaccess` (copied into the folder as `.htaccess` by `scripts/add-admin-hosting-files.mjs`): page-reload rule, eight security headers and a Content-Security-Policy, no-index, no caching of the page |
 | The website's own rules | `hosting/site.htaccess` refuses `/admin` on every address except `admin.`, so the admin is never served as a page of the public website |
 | Switch | repository variable `HOSTINGER_ADMIN_DEPLOY` = `true` (off until then: the workflow does nothing) |
 
@@ -129,14 +129,14 @@ The admin is built and uploaded by its own workflow, **Deploy admin** (`.github/
 | `VITE_SITE_BASE` | variable | `https://www.motroxauto.ae` (the editor loads the website's styles and pictures from it) |
 | `HOSTINGER_PASSWORD` | **secret** | the FTP password (same account) |
 
-**Steps:** (1) create the environment and its settings; (2) run the workflow by hand with **dry run** ticked and read the plan (the first run uploads every file; the folder's Hostinger placeholder is allowed to be replaced); (3) set `HOSTINGER_ADMIN_DEPLOY` to `true` and run it for real; (4) add `https://admin.motroxauto.ae` to the Google sign-in origins and to the Supabase Redirect URLs, and to the Worker's `ADMIN_ORIGINS` (the old Vercel entries stay until Vercel is retired); (5) sign in, open Enquiries, Content, the photo library, publish an edit and restore it; (6) set the Supabase Site URL to the new address. **Rollback:** staff keep using the Vercel admin until step 6; remove the subdomain and the added entries. After each deploy, if an old page shows, purge the CDN in hPanel.
+**Steps:** (1) create the environment and its settings; (2) run the workflow by hand with **dry run** ticked and read the plan (the first run uploads every file; the folder's Hostinger placeholder is allowed to stay with `HOSTINGER_KEEP`); (3) set `HOSTINGER_ADMIN_DEPLOY` to `true` and run it for real; (4) add `https://admin.motroxauto.ae` and `https://admin.motroxauto.ae/**` to the Supabase Redirect URLs (both: the admin sends the bare address), the address to the Google sign-in origins, and to the Worker's `ADMIN_ORIGINS`; (5) sign in, open Enquiries, Content, the photo library, publish an edit and restore it; (6) set the Supabase Site URL to the new address. After each deploy, if an old page shows, purge the CDN in hPanel.
 
 ## Things to know
 
 - **Plan limits.** Shared hosting has limits on processes and inodes (files). A site of about 270 files plus photos is far from them. If the host reports "resource limit" errors, tell me.
 - **Hostinger's CDN** sits in front of `www`. The server rules ask for pages to be re-checked on every visit; if a published change does not show, purge the CDN (hPanel). The deploy verifies the live manifest and retries for two minutes before it calls an upload failed.
 - **Uploaded photos** are always stored under a new address, so the week-long picture cache never hides a new photo.
-- **The Vercel project** stays as the fallback until the move is proven, then it is switched to `noindex` or deleted. The admin stays on Vercel for now; moving it to `admin.motroxauto.ae` is a separate, optional step.
+- **Vercel is retired** (Dec 2026): nothing is built or served there any more.
 - **Not tested against a real server yet.** The upload logic, the plan and the redirect rules are tested here; the connection to your Hostinger account is proven only by the first dry run and the first real run on staging, which is why staging comes first.
 
 ## If something goes wrong

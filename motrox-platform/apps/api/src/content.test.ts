@@ -9,7 +9,7 @@ function setup(over: Partial<Deps> = {}) {
   const logs: LogEvent[] = [];
   const reportBuild = vi.fn(async () => {});
   const deps: Deps = {
-    allowedOrigins: ['https://motrox.vercel.app'],
+    allowedOrigins: ['https://www.motroxauto.ae'],
     createLead: async () => ({ reference: 'MX-00000000', inserted: true }),
     verifyTurnstile: async () => 'pass',
     rateLimit: async () => true,

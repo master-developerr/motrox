@@ -32,7 +32,7 @@ async function boot({ apiStatus = 200, apiSlow = false } = {}) {
   w.open = vi.fn(() => ({}));
   w.localStorage.setItem('mx-consent', JSON.stringify({ v: 'granted', t: Date.now() }));
   w.eval(read('assets/js/config.js').replace("gtmHosts: ['www.motroxauto.ae', 'motroxauto.ae']", "gtmHosts: ['www.example-motrox.test']")
-    .replace("posthogKey: ''", `posthogKey: '${PH_KEY}'`).replace("hosts: ['www.motroxauto.ae', 'motroxauto.ae', 'motrox.vercel.app']", "hosts: ['www.example-motrox.test']"));
+    .replace("posthogKey: ''", `posthogKey: '${PH_KEY}'`).replace("hosts: ['www.motroxauto.ae', 'motroxauto.ae']", "hosts: ['www.example-motrox.test']"));
   w.eval(trackingJs);
   w.eval(siteJs);
   await new Promise((r) => setTimeout(r, 30));
