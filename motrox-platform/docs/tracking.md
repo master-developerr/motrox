@@ -4,7 +4,7 @@ How visitor measurement works on the Motrox website. The code is `assets/js/trac
 
 ## The rules it follows
 
-1. **Nothing loads and nothing is stored until the visitor presses Accept.** Before that there is no Google tag, no Clarity, no PostHog request, no cookie and no visitor id. A remembered "No thanks" and the browser's Global Privacy Control signal are both treated as no.
+1. **No cookies and no visitor id until the visitor presses Accept.** Clarity, PostHog and the cookie-based tools wait for Accept; a remembered "No thanks" and the browser's Global Privacy Control signal are both treated as no. **Exception (`gtmWaitConsent: false`, the default since Dec 9, 2026): Google Tag Manager starts on every visit, including after "No thanks" and with Global Privacy Control, but with all four Google consent signals `denied`.** Google tags inside it then send only cookieless signals (Google models the missing conversions); Accept switches the signals to `granted`. The banner says so. Set `gtmWaitConsent: true` to go back to "nothing loads before Accept".
 2. **No personal data ever leaves.** Every event goes through `mxTrack(event, props)`, which keeps only the allow-listed properties below and drops anything that looks like an email, a phone number or an advertising click id. Names, phones, emails, car details, messages, IP addresses and click ids are never sent to an analytics tool.
 3. **Tracking can never break the site.** The form code calls `mxTrack` inside a try block; if tracking is off or broken the form behaves exactly as before.
 4. **Off by default.** A tool with an empty id does not load. A tool only runs on the addresses listed in the config.
@@ -13,6 +13,7 @@ How visitor measurement works on the Motrox website. The code is `assets/js/trac
 
 | Setting | Meaning |
 | --- | --- |
+| `gtmWaitConsent` | `false` (default): Tag Manager starts at once with consent denied and stays on after "No thanks" (see rule 1). `true`: it waits for Accept. |
 | `gtmId` | Google Tag Manager container (`GTM-W4QLNB2W`, the client's new container for Google Ads, set Dec 7, 2026; the old site's `GTM-PM725FTC` is retired). It is kept for **Google Ads**. Google Analytics 4 comes from the admin (see "Google Analytics" below), so its tags must not also be in the container. |
 | `gaId`, `gaWaitConsent`, `gaHosts`, `gaTestHosts` | Google Analytics 4 measurement id (`G-…`) and its consent switch, written by the website build from the admin (Content, Google Analytics). `gaHosts` are the addresses it runs on; visits to a `gaTestHosts` address are marked as developer traffic. |
 | `posthogKey`, `posthogHost` | PostHog project key (`phc_...`, public) and region host (`https://eu.i.posthog.com` or `https://us.i.posthog.com`). |

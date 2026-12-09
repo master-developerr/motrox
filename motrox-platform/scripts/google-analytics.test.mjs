@@ -79,10 +79,15 @@ describe('when Google Analytics loads', () => {
     const s = boot({ url: `https://${HOST}/services/brake-service.html` });
     expect(s.events()).toEqual([['event', 'view_item', { items: [{ item_id: 'brake-service', item_name: 'brake-service', item_category: 'service' }] }]]);
   });
-  it('alongside Tag Manager the consent defaults are set once', () => {
-    const s = boot({ cfg: { gtmId: 'GTM-ABCD123', gtmHosts: [HOST] } });
+  it('alongside Tag Manager that waits for Accept the consent defaults are set once and only Analytics loads', () => {
+    const s = boot({ cfg: { gtmId: 'GTM-ABCD123', gtmHosts: [HOST], gtmWaitConsent: true } });
     expect(s.calls().filter((c) => c[0] === 'consent' && c[1] === 'default')).toHaveLength(1);
     expect(s.scripts().sort()).toEqual([`https://www.googletagmanager.com/gtag/js?id=${ID}`]);
+  });
+  it('alongside Tag Manager that starts at once (the default) the consent defaults are still set once, before either loads', () => {
+    const s = boot({ cfg: { gtmId: 'GTM-ABCD123', gtmHosts: [HOST] } });
+    expect(s.calls().filter((c) => c[0] === 'consent' && c[1] === 'default')).toHaveLength(1);
+    expect(s.scripts().sort()).toEqual(['https://www.googletagmanager.com/gtag/js?id=' + ID, 'https://www.googletagmanager.com/gtm.js?id=GTM-ABCD123'].sort());
   });
 });
 

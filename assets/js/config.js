@@ -11,6 +11,7 @@ window.MOTROX_CONFIG = {
      Nothing loads until the visitor presses Accept on the cookie choice. */
   tracking: {
     gtmId: 'GTM-W4QLNB2W',        /* Google Tag Manager: holds the Google Ads tags (changed Dec 7, 2026 from the old site's GTM-PM725FTC to the client's new container) */
+    gtmWaitConsent: false,        /* true: Tag Manager waits for Accept; false: it starts at once with Google consent denied (no cookies) and stays on after "No thanks" */
     posthogKey: 'phc_x4TZd9af5t9obfqPJRppnGXCcEDjH9MSdKhNt6ATBuuV',            /* PostHog project key (starts with phc_) */
     posthogHost: 'https://eu.i.posthog.com', /* use https://us.i.posthog.com if the project is in the US region */
     /* Meta Pixel (Facebook and Instagram ads). Set from the admin (Content, Meta Pixel): the website build writes the next two lines. */

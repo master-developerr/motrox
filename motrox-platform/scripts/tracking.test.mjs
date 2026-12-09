@@ -10,6 +10,7 @@ const src = readFileSync(new URL('assets/js/tracking.js', root), 'utf8');
 const PH_KEY = 'phc_' + 'a'.repeat(40);
 const BASE = {
   gtmId: 'GTM-TEST123',
+  gtmWaitConsent: true, /* these tests cover the "everything waits for Accept" setting; the default (starts at once, denied) has its own block below */
   posthogKey: PH_KEY,
   posthogHost: 'https://eu.i.posthog.com',
   clarityId: 'abcd1234ef',
@@ -161,6 +162,68 @@ describe('after No thanks, or with Global Privacy Control', () => {
     expect(s.d.querySelector('.mx-consent')).not.toBeNull();
     s.accept();
     expect(s.events()).toContain('page_view');
+  });
+});
+
+describe('Tag Manager that starts at once (gtmWaitConsent false, the default): consent stays denied until Accept', () => {
+  const EARLY = { ...BASE, gtmWaitConsent: false };
+  const updates = (s) => [...s.w.dataLayer].filter((x) => x && x[0] === 'consent' && x[1] === 'update').map((x) => x[2]);
+  const gtmScripts = (s) => s.d.querySelectorAll('script[src*="gtm.js"]').length;
+  it('loads before any choice with consent denied, and only Tag Manager runs', async () => {
+    const s = await open({ tracking: EARLY });
+    expect(gtmScripts(s)).toBe(1);
+    expect(s.w.dataLayer.findIndex((x) => x && x[0] === 'consent' && x[1] === 'default')).toBeLessThan(s.w.dataLayer.findIndex((x) => x && x.event === 'gtm.js'));
+    expect(updates(s)).toEqual([]);
+    expect(s.d.querySelector('script[src*="clarity"]')).toBeNull();
+    expect(s.fetchMock).not.toHaveBeenCalled();
+    expect(s.w.localStorage.getItem('mx-vid')).toBeNull();
+    expect(s.w.localStorage.getItem('mx-consent')).toBeNull();
+    expect(s.d.querySelector('.mx-consent')).not.toBeNull();
+  });
+  it('hands enquiry and contact events to Tag Manager at once, and only once after Accept', async () => {
+    const s = await open({ tracking: EARLY });
+    s.click('callh');
+    expect(s.events()).toEqual(['phone_click']);
+    s.accept();
+    expect(updates(s)).toEqual([{ ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' }]);
+    expect(s.events()).toEqual(['phone_click', 'page_view']);
+    expect(gtmScripts(s)).toBe(1);
+    expect(s.sent().map((p) => p.event)).toEqual(['page_view', 'phone_click']);
+  });
+  it('after No thanks it stays on with consent denied, passes events on, and everything else stays off', async () => {
+    const s = await open({ tracking: EARLY });
+    s.decline();
+    s.click('callf');
+    expect(gtmScripts(s)).toBe(1);
+    expect(updates(s)).toEqual([{ ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' }]);
+    expect(s.events()).toEqual(['phone_click']);
+    expect(s.d.querySelector('script[src*="clarity"]')).toBeNull();
+    expect(s.fetchMock).not.toHaveBeenCalled();
+    expect(s.w.localStorage.getItem('mx-vid')).toBeNull();
+  });
+  it('with Global Privacy Control it still loads, never grants consent, and passes events on', async () => {
+    const s = await open({ tracking: EARLY, gpc: true, stored: { v: 'granted', t: Date.now() } });
+    s.click('callh');
+    expect(gtmScripts(s)).toBe(1);
+    expect(updates(s)).toEqual([]);
+    expect(s.events()).toEqual(['phone_click']);
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+  it('a remembered yes starts it once, granted', async () => {
+    const s = await open({ tracking: EARLY, stored: { v: 'granted', t: Date.now() } });
+    expect(gtmScripts(s)).toBe(1);
+    expect(updates(s)).toHaveLength(1);
+    expect(s.events()).toEqual(['page_view']);
+  });
+  it('the banner tells the visitor the limited mode runs even after No thanks', async () => {
+    const s = await open({ tracking: EARLY });
+    const text = s.d.querySelector('.mx-consent p').textContent;
+    expect(text).toMatch(/without cookies, even if you say No thanks/);
+    expect(text).not.toMatch(/Nothing is switched on unless you say yes/);
+  });
+  it('the waiting setting keeps the old banner wording', async () => {
+    const s = await open({ tracking: BASE });
+    expect(s.d.querySelector('.mx-consent p').textContent).toMatch(/Nothing is switched on unless you say yes/);
   });
 });
 

@@ -1,5 +1,6 @@
 /* Motrox tracking: Google Tag Manager, Google Analytics, PostHog, Microsoft Clarity and the Meta Pixel behind one consent choice.
-   - Nothing loads, and nothing is stored in the browser, until the visitor presses Accept.
+   - Cookies, PostHog, Clarity and the other tools wait for Accept. Google Tag Manager (gtmWaitConsent false) starts at once in
+     Consent Mode "denied": it sets no cookies and Google only receives cookieless signals until the visitor presses Accept.
    - Every event goes through mxTrack(), which only passes an allow-list of harmless properties:
      never a name, phone, email, car, message, IP address or advertising click id.
    - Settings live in assets/js/config.js (window.MOTROX_CONFIG.tracking). With no ids there, or on a host
@@ -14,6 +15,8 @@
   var PH_HOST = /^https:\/\/[a-z0-9.-]+\.posthog\.com$/.test(CFG.posthogHost || '') ? CFG.posthogHost : 'https://eu.i.posthog.com';
   function listed(list) { return Array.isArray(list) && list.indexOf(loc.hostname) > -1; }
   var useGtm = !!GTM && listed(CFG.gtmHosts);
+  /* Tag Manager starts at once with consent denied (no cookies) unless gtmWaitConsent is true. It also stays on after "No thanks" or Global Privacy Control, still denied. */
+  var gtmWait = CFG.gtmWaitConsent === true;
   var usePh = !!PH && listed(CFG.hosts);
   var useCl = !!CL && listed(CFG.hosts);
   /* Meta Pixel: its id is set from the admin (the build writes it into config.js). It may be set not to wait for Accept (metaWaitConsent false):
@@ -104,8 +107,9 @@
     };
     try { w.fetch(PH_HOST + '/capture/', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body) }).catch(function () {}); } catch (e) {}
   }
-  function deliver(event, props, id, skipMeta, skipGa) {
-    if (useGtm) { var o = { event: event }; for (var k in props) o[k] = props[k]; dl.push(o); }
+  function pushGtm(event, props) { var o = { event: event }; for (var k in props) o[k] = props[k]; dl.push(o); }
+  function deliver(event, props, id, skipMeta, skipGa, skipGtm) {
+    if (useGtm && !skipGtm) pushGtm(event, props);
     if (usePh) sendPostHog(event, props);
     if (!skipMeta) metaDeliver(event, props, id);
     if (!skipGa) gaDeliver(event, props);
@@ -126,8 +130,10 @@
       ms.forEach(function (m) { [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) { maskForms(n); if (n.matches && n.matches(MASKED)) n.setAttribute('data-clarity-mask', 'True'); } }); });
     }).observe(d.documentElement, { childList: true, subtree: true });
   }
+  var gtmOn = false;
   function startGtm() {
-    gtag('consent', 'update', { ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' });
+    if (gtmOn) return;
+    gtmOn = true;
     dl.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
     var s = d.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtm.js?id=' + GTM;
     d.head.appendChild(s);
@@ -220,6 +226,7 @@
   function grant(remembered) {
     if (state === 'granted') return;
     state = 'granted'; if (!remembered) writeChoice('granted');
+    if (useGtm) gtag('consent', 'update', { ad_storage: 'granted', analytics_storage: 'granted', ad_user_data: 'granted', ad_personalization: 'granted' });
     if (!loaded) {
       loaded = true;
       if (useGtm) startGtm();
@@ -235,7 +242,7 @@
     deliver('page_view', clean({ page_type: pt }));
     var slug = serviceSlug();
     if (slug) deliver('service_view', clean({ service_slug: slug, page_type: pt }));
-    queue.splice(0).forEach(function (q) { deliver(q[0], q[1], q[2], q[3], q[4]); });
+    queue.splice(0).forEach(function (q) { deliver(q[0], q[1], q[2], q[3], q[4], q[5]); });
   }
   function deny() {
     state = 'denied'; writeChoice('denied'); queue.length = 0; clearOwnStorage();
@@ -247,15 +254,19 @@
 
   /* The one function the rest of the site uses. Before a choice it keeps a few events; after "no" it drops everything. */
   w.mxTrack = function (event, props, id) {
-    if (EVENTS.indexOf(event) < 0 || state === 'denied') return;
+    var gtmEarly = useGtm && !gtmWait;
+    if (EVENTS.indexOf(event) < 0 || (state === 'denied' && !gtmEarly)) return;
     var p = clean(Object.assign({ page_type: pageType() }, props));
     if (state === 'granted') { deliver(event, p, id); return; }
-    /* no choice yet: the Meta Pixel (when set not to wait) gets it now; the others keep a few events until a choice is made */
+    /* after "no": only Tag Manager hears it, with consent still denied (cookieless signals) */
+    if (state === 'denied') { pushGtm(event, p); return; }
+    /* no choice yet: the Meta Pixel and Tag Manager (when set not to wait) get it now; the others keep a few events until a choice is made */
     var sentMeta = metaOn && !metaWait;
     var sentGa = gaOn && !gaWait;
     if (sentMeta) metaDeliver(event, p, id);
     if (sentGa) gaDeliver(event, p);
-    if (queue.length < 30) queue.push([event, p, id, sentMeta, sentGa]);
+    if (gtmEarly) pushGtm(event, p);
+    if (queue.length < 30) queue.push([event, p, id, sentMeta, sentGa, gtmEarly]);
   };
 
   /* ---------- the banner: no accept without an equally easy "no thanks" ---------- */
@@ -270,13 +281,14 @@
     }
     banner = d.createElement('div');
     banner.className = 'mx-consent'; banner.setAttribute('role', 'region'); banner.setAttribute('aria-label', 'Cookies and analytics');
-    var early = useMeta && !metaWait, earlyGa = useGa && !gaWait;
+    var early = useMeta && !metaWait, earlyGa = useGa && !gaWait, earlyGtm = useGtm && !gtmWait;
+    var gtmNote = earlyGtm ? ' Google\'s measurement tag also runs in a limited mode without cookies, even if you say No thanks, so we can count visits and enquiries.' : '';
     var starts = early && earlyGa ? 'Counting visits with Google Analytics and measuring our Facebook and Instagram adverts starts'
       : early ? 'Measuring our Facebook and Instagram adverts starts'
       : earlyGa ? 'Counting visits with Google Analytics starts' : '';
     var intro = starts
-      ? 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. ' + starts + ' as soon as you visit; choose No thanks to stop it. Everything else is switched on only if you say yes, and you can change your mind at any time.'
-      : 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. Nothing is switched on unless you say yes, and you can change your mind at any time.';
+      ? 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. ' + starts + ' as soon as you visit; choose No thanks to stop it. Everything else is switched on only if you say yes, and you can change your mind at any time.' + gtmNote
+      : 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. ' + (earlyGtm ? 'Cookies and the other tools are switched on only if you say yes' : 'Nothing is switched on unless you say yes') + ', and you can change your mind at any time.' + gtmNote;
     banner.innerHTML = '<p>' + intro + ' <a href="/privacy.html">Privacy policy</a></p>' +
       '<div class="mx-consent-btns"><button type="button" data-mx="no">No thanks</button><button type="button" data-mx="yes">Accept</button></div>';
     banner.addEventListener('click', function (e) {
@@ -345,6 +357,7 @@
     else if (saved === 'granted') grant(true);
     else if (saved === 'denied') state = 'denied';
     else openBanner();
+    if (useGtm && !gtmWait) startGtm();
     if (useMeta && !metaWait && state !== 'denied') startMeta();
     if (useGa && !gaWait && state !== 'denied') startGa();
     hashOpen();
