@@ -84,13 +84,28 @@
   }
   function writeChoice(v) { try { w.localStorage.setItem(KEY, JSON.stringify({ v: v, t: Date.now() })); } catch (e) {} }
   function clearOwnStorage() { try { w.localStorage.removeItem('mx-vid'); } catch (e) {} }
+  /* with Google starting granted, "No thanks" (or Global Privacy Control) also removes the Google cookies already set on this visit or an earlier one */
+  function clearGoogleCookies() {
+    try {
+      var names = d.cookie.split(';').map(function (c) { return c.split('=')[0].trim(); }).filter(function (n) { return /^(_ga|_gid|_gat|_gcl_)/.test(n); });
+      var parts = loc.hostname.split('.'), hosts = ['', loc.hostname], i;
+      for (i = 0; i < parts.length - 1; i++) hosts.push('.' + parts.slice(i).join('.'));
+      names.forEach(function (n) { hosts.forEach(function (h) { d.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/' + (h ? '; domain=' + h : ''); }); });
+    } catch (e) {}
+  }
 
   var queue = [];
   var loaded = false;
   var dl = w.dataLayer = w.dataLayer || [];
   function gtag() { dl.push(arguments); }
+  /* googleConsentDefault 'granted' (set in config.js): the four Google signals start GRANTED, so Google's tags set cookies and count every visit from the first page,
+     until the visitor presses "No thanks" or sends Global Privacy Control (a remembered "no" also starts them denied). Anything else starts them denied until Accept. */
+  var googleOpen = CFG.googleConsentDefault === 'granted' && !(w.navigator && w.navigator.globalPrivacyControl === true) && readChoice() !== 'denied';
   if (useGtm || useGa) {
-    gtag('consent', 'default', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 });
+    var sig = googleOpen ? 'granted' : 'denied';
+    var def = { ad_storage: sig, analytics_storage: sig, ad_user_data: sig, ad_personalization: sig };
+    if (!googleOpen) def.wait_for_update = 500;
+    gtag('consent', 'default', def);
   }
 
   function visitorId() {
@@ -246,6 +261,7 @@
   }
   function deny() {
     state = 'denied'; writeChoice('denied'); queue.length = 0; clearOwnStorage();
+    if (useGtm || useGa) clearGoogleCookies();
     if (useGtm || useGa) gtag('consent', 'update', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
     if (useGa) w['ga-disable-' + GA] = true;
     if (typeof w.clarity === 'function') w.clarity('consent', false);
@@ -282,13 +298,15 @@
     banner = d.createElement('div');
     banner.className = 'mx-consent'; banner.setAttribute('role', 'region'); banner.setAttribute('aria-label', 'Cookies and analytics');
     var early = useMeta && !metaWait, earlyGa = useGa && !gaWait, earlyGtm = useGtm && !gtmWait;
-    var gtmNote = earlyGtm ? ' Google\'s measurement tag also runs in a limited mode without cookies, even if you say No thanks, so we can count visits and enquiries.' : '';
+    var gtmNote = !earlyGtm ? ''
+      : googleOpen ? ' Google\'s measurement and advert tags also start as soon as you visit and may set cookies; choose No thanks to stop the cookies. A limited count of visits and enquiries without cookies continues.'
+      : ' Google\'s measurement tag also runs in a limited mode without cookies, even if you say No thanks, so we can count visits and enquiries.';
     var starts = early && earlyGa ? 'Counting visits with Google Analytics and measuring our Facebook and Instagram adverts starts'
       : early ? 'Measuring our Facebook and Instagram adverts starts'
       : earlyGa ? 'Counting visits with Google Analytics starts' : '';
     var intro = starts
       ? 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. ' + starts + ' as soon as you visit; choose No thanks to stop it. Everything else is switched on only if you say yes, and you can change your mind at any time.' + gtmNote
-      : 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. ' + (earlyGtm ? 'Cookies and the other tools are switched on only if you say yes' : 'Nothing is switched on unless you say yes') + ', and you can change your mind at any time.' + gtmNote;
+      : 'We would like to use cookies and similar tools to see which pages help people and to measure our adverts. ' + (earlyGtm ? (googleOpen ? 'Tools other than Google\'s are switched on only if you say yes' : 'Cookies and the other tools are switched on only if you say yes') : 'Nothing is switched on unless you say yes') + ', and you can change your mind at any time.' + gtmNote;
     banner.innerHTML = '<p>' + intro + ' <a href="/privacy.html">Privacy policy</a></p>' +
       '<div class="mx-consent-btns"><button type="button" data-mx="no">No thanks</button><button type="button" data-mx="yes">Accept</button></div>';
     banner.addEventListener('click', function (e) {
@@ -353,7 +371,7 @@
   function start() {
     var gpc = w.navigator && w.navigator.globalPrivacyControl === true;
     var saved = readChoice();
-    if (gpc) { state = 'denied'; clearOwnStorage(); }
+    if (gpc) { state = 'denied'; clearOwnStorage(); if (useGtm || useGa) clearGoogleCookies(); }
     else if (saved === 'granted') grant(true);
     else if (saved === 'denied') state = 'denied';
     else openBanner();
