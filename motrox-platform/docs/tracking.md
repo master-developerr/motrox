@@ -13,6 +13,7 @@ How visitor measurement works on the Motrox website. The code is `assets/js/trac
 
 | Setting | Meaning |
 | --- | --- |
+| `googleConsentDefault` | `'granted'` (default since Dec 9, 2026, owner's choice): the four Google consent signals start **granted**, so Google's tags set cookies and count every visit from the first page, until the visitor presses "No thanks" or sends Global Privacy Control (a remembered "no" also starts them denied). "No thanks" and Global Privacy Control also remove the Google cookies (`_ga*`, `_gid`, `_gat*`, `_gcl_*`). `'denied'` (or missing) = they start denied until Accept (see `gtmWaitConsent`). This changes rule 1 above for Google's tags: the banner and the privacy policy must say that Google's tags start at once and may set cookies. |
 | `gtmWaitConsent` | `false` (default): Tag Manager starts at once with consent denied and stays on after "No thanks" (see rule 1). `true`: it waits for Accept. |
 | `gtmId` | Google Tag Manager container (`GTM-W4QLNB2W`, the client's new container for Google Ads, set Dec 7, 2026; the old site's `GTM-PM725FTC` is retired). It is kept for **Google Ads**. Google Analytics 4 comes from the admin (see "Google Analytics" below), so its tags must not also be in the container. |
 | `gaId`, `gaWaitConsent`, `gaHosts`, `gaTestHosts` | Google Analytics 4 measurement id (`G-…`) and its consent switch, written by the website build from the admin (Content, Google Analytics). `gaHosts` are the addresses it runs on; visits to a `gaTestHosts` address are marked as developer traffic. |

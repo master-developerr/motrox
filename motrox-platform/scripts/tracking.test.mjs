@@ -227,6 +227,64 @@ describe('Tag Manager that starts at once (gtmWaitConsent false, the default): c
   });
 });
 
+describe('googleConsentDefault "granted": Google starts granted until No thanks or Global Privacy Control', () => {
+  const OPEN = { ...BASE, gtmWaitConsent: false, googleConsentDefault: 'granted' };
+  const consentDefault = (s) => [...s.w.dataLayer].find((x) => x && x[0] === 'consent' && x[1] === 'default')[2];
+  const updates = (s) => [...s.w.dataLayer].filter((x) => x && x[0] === 'consent' && x[1] === 'update').map((x) => x[2]);
+  const ALL = (v) => ({ ad_storage: v, analytics_storage: v, ad_user_data: v, ad_personalization: v });
+  it('starts all four signals granted before any choice, with Tag Manager already loading', async () => {
+    const s = await open({ tracking: OPEN });
+    expect(consentDefault(s)).toEqual(ALL('granted'));
+    expect(s.d.querySelectorAll('script[src*="gtm.js"]')).toHaveLength(1);
+    expect(updates(s)).toEqual([]);
+    expect(s.d.querySelector('script[src*="clarity"]')).toBeNull();
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+  it('No thanks switches all four to denied and removes the Google cookies, keeping other cookies', async () => {
+    const s = await open({ tracking: OPEN });
+    s.d.cookie = '_ga=GA1.1.1.1; path=/';
+    s.d.cookie = '_gcl_au=1.1.2; path=/';
+    s.d.cookie = 'keep=yes; path=/';
+    s.decline();
+    expect(updates(s)).toEqual([ALL('denied')]);
+    expect(s.d.cookie).not.toMatch(/_ga=|_gcl_au=/);
+    expect(s.d.cookie).toMatch(/keep=yes/);
+    s.click('callf');
+    expect(s.events()).toEqual(['phone_click']);
+  });
+  it('Global Privacy Control and a remembered no start denied', async () => {
+    const g = await open({ tracking: OPEN, gpc: true });
+    expect(consentDefault(g)).toMatchObject(ALL('denied'));
+    expect(updates(g)).toEqual([]);
+    const r = await open({ tracking: OPEN, stored: { v: 'denied', t: Date.now() } });
+    expect(consentDefault(r)).toMatchObject(ALL('denied'));
+    expect(updates(r)).toEqual([]);
+  });
+  it('a remembered yes starts granted and is not asked again', async () => {
+    const s = await open({ tracking: OPEN, stored: { v: 'granted', t: Date.now() } });
+    expect(consentDefault(s)).toEqual(ALL('granted'));
+    expect(s.d.querySelector('.mx-consent')).toBeNull();
+  });
+  it('Accept keeps everything granted and sends the page view once', async () => {
+    const s = await open({ tracking: OPEN });
+    s.accept();
+    expect(updates(s).every((u) => u.ad_storage === 'granted')).toBe(true);
+    expect(s.events().filter((e) => e === 'page_view')).toHaveLength(1);
+  });
+  it('without the setting, or set to "denied", Google starts denied', async () => {
+    const a = await open({ tracking: { ...BASE, gtmWaitConsent: false } });
+    expect(consentDefault(a)).toMatchObject(ALL('denied'));
+    const b = await open({ tracking: { ...BASE, gtmWaitConsent: false, googleConsentDefault: 'denied' } });
+    expect(consentDefault(b)).toMatchObject(ALL('denied'));
+  });
+  it('the banner says Google tags start at once and may set cookies, and how to stop them', async () => {
+    const s = await open({ tracking: OPEN });
+    const text = s.d.querySelector('.mx-consent p').textContent;
+    expect(text).toMatch(/may set cookies; choose No thanks to stop the cookies/);
+    expect(text).not.toMatch(/Nothing is switched on unless you say yes/);
+  });
+});
+
 describe('what is sent is only ever the allow-listed facts', () => {
   async function granted() { const s = await open({ stored: { v: 'granted', t: Date.now() } }); s.fetchMock.mockClear(); return s; }
   it('drops unknown properties, emails, phone numbers and click ids', async () => {
