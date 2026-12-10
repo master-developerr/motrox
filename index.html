@@ -128,12 +128,12 @@ setTimeout(open,3000);})();</script>
 </div>
 <main id="main" data-grow>
   <section class="hero hero2 dark" aria-labelledby="h1">
-    <!-- BACKGROUND VIDEO: assets/hero/motrox-hero.mp4 (H.264) and assets/hero/motrox-hero.webm (VP9): 1920x1080, no audio, about 9 MB each, 75 s loop. The dark grading is in CSS (.hero-video video + .hero-video::after in site.css). The poster image shows until the video plays, and on reduced-motion devices. -->
+    <!-- BACKGROUND VIDEO: assets/hero/motrox-hero.mp4 (H.264) and assets/hero/motrox-hero.webm (VP9): 1920x1080, no audio, about 10 MB and 6 MB, 70 s loop. The black grading is baked into the video files (no live filter, so playback stays smooth); H.264 is listed first because every device plays it in hardware. The poster image shows until the video plays, and on reduced-motion devices. -->
     <div class="hero-video" id="heroVideo" aria-hidden="true">
       <img class="poster" src="assets/hero/poster.webp" alt="Motrox technicians at work in the Al Quoz workshop" width="1920" height="1080" fetchpriority="high">
       <video autoplay muted loop playsinline preload="metadata" poster="assets/hero/poster.webp">
-        <source src="assets/hero/motrox-hero.webm" type="video/webm">
         <source src="assets/hero/motrox-hero.mp4" type="video/mp4">
+        <source src="assets/hero/motrox-hero.webm" type="video/webm">
       </video>
     </div>
     <span class="video-slot slot" aria-hidden="true">Background video goes here: assets/hero/motrox-hero.mp4</span>
@@ -150,7 +150,6 @@ setTimeout(open,3000);})();</script>
       </div>
     </div>
     <div class="wrap"><nav class="quick" aria-label="Popular services" data-hero><a href="services/major-service.html"><svg aria-hidden="true"><use href="#i-oil"/></svg><span>Servicing</span><svg aria-hidden="true" class="go"><use href="#i-arrow"/></svg></a><a href="services/engine-repair.html"><svg aria-hidden="true"><use href="#i-engine"/></svg><span>Engine &amp; gearbox</span><svg aria-hidden="true" class="go"><use href="#i-arrow"/></svg></a><a href="services/brake-service.html"><svg aria-hidden="true"><use href="#i-disc"/></svg><span>Brakes &amp; suspension</span><svg aria-hidden="true" class="go"><use href="#i-arrow"/></svg></a><a href="services/ac-service-repair.html"><svg aria-hidden="true"><use href="#i-fan"/></svg><span>AC &amp; electrical</span><svg aria-hidden="true" class="go"><use href="#i-arrow"/></svg></a></nav></div>
-    <div class="hero-controls"><button class="vid-toggle" id="vidToggle" type="button" aria-pressed="false" aria-label="Pause background video" hidden><span class="pz"><i></i><i></i></span><svg aria-hidden="true"><use href="#i-play"/></svg></button></div>
   </section>
 
   <section class="section light intro" aria-labelledby="intro-h">

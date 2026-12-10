@@ -109,10 +109,8 @@ p{margin:0;text-wrap:pretty}
 .hero-video img{position:absolute;inset:0}
 .hero-video video{position:relative;opacity:0;transition:opacity 1.2s var(--ease)}
 .hero-video.playing video{opacity:1}
-/* Black grading for the background film: darker, a little less colour, plus a black tint (change the numbers here to make it lighter or darker) */
-.hero-video video{filter:brightness(.62) contrast(1.1) saturate(.7)}
-.hero-video::after{content:"";position:absolute;inset:0;background:rgba(10,10,11,.4);opacity:0;transition:opacity 1.2s var(--ease);pointer-events:none}
-.hero-video.playing::after{opacity:1}
+/* The black grading is baked into the video files (live CSS filters made playback drop frames). Once the film plays, the still photo underneath stops animating and is hidden. */
+.hero-video.playing .poster{animation-play-state:paused;opacity:0;transition:opacity .2s 1.4s}
 .hero-video .poster{animation:drift 24s ease-in-out infinite alternate}
 @keyframes drift{from{transform:scale(1.04)}to{transform:scale(1.12) translateX(-1.5%)}}
 @media (prefers-reduced-motion:reduce){.hero-video .poster{animation:none}}
