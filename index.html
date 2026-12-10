@@ -128,8 +128,7 @@ setTimeout(open,3000);})();</script>
 </div>
 <main id="main" data-grow>
   <section class="hero hero2 dark" aria-labelledby="h1">
-    <!-- BACKGROUND VIDEO SLOT: put the edited workshop film at assets/hero/motrox-hero.mp4 (H.264, 1920x1080, 10 to 25 s loop, no audio, under ~8 MB)
-         and optionally assets/hero/motrox-hero.webm. The poster image shows until the video plays, and on reduced-motion devices. -->
+    <!-- BACKGROUND VIDEO: assets/hero/motrox-hero.mp4 (H.264) and assets/hero/motrox-hero.webm (VP9): 1920x1080, no audio, about 9 MB each, 75 s loop. The dark grading is in CSS (.hero-video video + .hero-video::after in site.css). The poster image shows until the video plays, and on reduced-motion devices. -->
     <div class="hero-video" id="heroVideo" aria-hidden="true">
       <img class="poster" src="assets/hero/poster.webp" alt="Motrox technicians at work in the Al Quoz workshop" width="1920" height="1080" fetchpriority="high">
       <video autoplay muted loop playsinline preload="metadata" poster="assets/hero/poster.webp">

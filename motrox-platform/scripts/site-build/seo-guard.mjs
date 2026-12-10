@@ -7,11 +7,8 @@ import { listFiles } from './apply.mjs';
 export const SITE_ORIGIN = 'https://www.motroxauto.ae/';
 export const LIMITS = Object.freeze({ title: 70, description: 200 });
 
-/** Files the pages point at that are not in the repository yet (the home page's background video, waiting for an upload). Listed so nothing new slips in. */
-export const KNOWN_MISSING = new Set([
-  'assets/hero/motrox-hero.webm',
-  'assets/hero/motrox-hero.mp4',
-]);
+/** Files the pages point at that are not in the repository yet (waiting for an upload). Listed so nothing new slips in. Empty now: the home page background video is in assets/hero/. */
+export const KNOWN_MISSING = new Set([]);
 
 const SKIP_URL = /^(https?:|mailto:|tel:|data:|javascript:|\/\/|#)/;
 
