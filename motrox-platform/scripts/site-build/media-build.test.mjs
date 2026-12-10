@@ -44,9 +44,9 @@ describe('finding videos', () => {
   it('finds the home page background video, which is waiting for a file, with its sources and poster', () => {
     const home = scan(read('index.html'), 'index.html').slots.filter((s) => s.kind === 'video');
     expect(home).toHaveLength(1);
-    expect(home[0].sources.map((s) => s.type)).toEqual(['video/webm', 'video/mp4']);
+    expect(home[0].sources.map((s) => s.type)).toEqual(['video/mp4', 'video/webm']);
     expect(home[0].poster).toBe('assets/hero/poster.webp');
-    expect(home[0].srcRoot).toBe('assets/hero/motrox-hero.webm');
+    expect(home[0].srcRoot).toBe('assets/hero/motrox-hero.mp4');
     expect(home[0].key).toMatch(/^p:index\.html:v:[0-9a-f]{10}:0$/);
     expect(home[0].gkey).toMatch(/^g:v:[0-9a-f]{10}$/);
   });
