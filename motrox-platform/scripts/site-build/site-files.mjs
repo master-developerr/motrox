@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SITE_DIRS = ['assets', 'blog', 'offer', 'services', '.well-known'];
+export const SITE_DIRS = ['assets', 'blog', 'landing', 'services', '.well-known'];
 export const ROOT_EXTENSIONS = new Set(['.html', '.txt', '.xml', '.webmanifest', '.ico', '.png', '.jpg', '.jpeg', '.svg', '.webp']);
 
 /** Paths (relative, forward slashes) of every public file under `root`. */

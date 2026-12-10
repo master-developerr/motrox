@@ -181,7 +181,7 @@ function VisualEditorContent() {
 
   const dev = DEVICES.find((d) => d.id === device) as (typeof DEVICES)[number];
   const scale = Math.min(1, size.w / dev.width);
-  const groups = useMemo(() => ['pages', 'services', 'blog', 'offer'].map((g) => ({ id: g, items: index.filter((p) => p.group === g) })).filter((g) => g.items.length), [index]);
+  const groups = useMemo(() => ['pages', 'services', 'blog', 'landing'].map((g) => ({ id: g, items: index.filter((p) => p.group === g) })).filter((g) => g.items.length), [index]);
   const textSlot = selected?.kind === 'text' ? data?.texts.find((t) => t.key === selected.key) : undefined;
   const imageSlot = selected?.kind === 'image' ? data?.images.find((i) => i.key === selected.key) : undefined;
 

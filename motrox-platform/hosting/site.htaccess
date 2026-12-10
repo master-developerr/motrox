@@ -44,6 +44,8 @@ RewriteRule ^air-conditionning\.html$ /services/ac-service-repair.html [R=301,L]
 RewriteRule ^emission-testing\.html$ /services/car-inspection.html [R=301,L]
 RewriteRule ^mobile-vehicle\.html$ /services/ [R=301,L]
 RewriteRule ^tinting\.html$ /services/ [R=301,L]
+# The landing page used to live at /offer/ (renamed Dec 10 2026). Ads and links to the old address keep working; the query string (gclid, utm_*) is kept.
+RewriteRule ^offer/?(index\.html)?$ /landing/ [R=301,L]
 </IfModule>
 
 <IfModule mod_mime.c>

@@ -30,7 +30,7 @@ const review = (over = {}) => ({
 });
 const reviews = (items = [], settings = { google_rating: null, google_review_count: null }) => ({ settings, items });
 const home = read('index.html');
-const offer = read('offer/index.html');
+const offer = read('landing/index.html');
 const cards = (html, cls) => [...html.matchAll(new RegExp(`<article class="review" ${cls}>`, 'g'))].length;
 
 describe('the review cards as they are today', () => {
@@ -44,12 +44,12 @@ describe('the review cards as they are today', () => {
     const homeSlots = scan(home, 'index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|customer name/.test(s.text));
     expect(homeSlots).toHaveLength(6);
     expect(homeSlots.every((s) => s.reviews)).toBe(true);
-    const offerSlots = scan(offer, 'offer/index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|^rating$|review count/.test(s.text));
+    const offerSlots = scan(offer, 'landing/index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|^rating$|review count/.test(s.text));
     expect(offerSlots.length).toBeGreaterThanOrEqual(5);
     expect(offerSlots.every((s) => s.reviews)).toBe(true);
   });
   it('the offer page, which has no <body> tag, is now scanned (it found nothing before)', () => {
-    expect(scan(offer, 'offer/index.html').slots.filter((s) => s.kind === 'text').length).toBeGreaterThan(300);
+    expect(scan(offer, 'landing/index.html').slots.filter((s) => s.kind === 'text').length).toBeGreaterThan(300);
   });
 });
 
@@ -89,18 +89,18 @@ describe('nothing changes until a review is ready to show', () => {
     const items = [review({ genuine: false }), review({ visible: false }), review({ on_home: false, on_offer: false })];
     const res = applyRelease(dir, { version: 2, snapshot: { schema: 1, settings: { ...BASELINE }, overrides: {}, reviews: reviews(items), media: {} } });
     expect(res.changed).toBe(true);
-    for (const f of ['index.html', 'offer/index.html', 'about.html', 'gallery.html']) expect(fs.readFileSync(path.join(dir, f), 'utf8'), f).toBe(read(f));
+    for (const f of ['index.html', 'landing/index.html', 'about.html', 'gallery.html']) expect(fs.readFileSync(path.join(dir, f), 'utf8'), f).toBe(read(f));
   });
   it('reviews for one page leave the other page alone', () => {
     const r = reviews([review({ on_offer: false })]);
-    expect(applyReviews(offer, 'offer/index.html', r).html).toBe(offer);
+    expect(applyReviews(offer, 'landing/index.html', r).html).toBe(offer);
     expect(applyReviews(home, 'index.html', r).html).not.toBe(home);
     expect(applyReviews(read('about.html'), 'about.html', r).html).toBe(read('about.html'));
   });
   it('shows only reviews that are visible, genuine and set for the page, in the order given', () => {
     const items = [review({ author: 'A' }), review({ author: 'B', genuine: false }), review({ author: 'C', visible: false }), review({ author: 'D', on_home: false }), review({ author: 'E' })];
     expect(reviewsFor(reviews(items), 'index.html').map((r) => r.author)).toEqual(['A', 'E']);
-    expect(reviewsFor(reviews(items), 'offer/index.html').map((r) => r.author)).toEqual(['A', 'D', 'E']); // D is set for the offer page only
+    expect(reviewsFor(reviews(items), 'landing/index.html').map((r) => r.author)).toEqual(['A', 'D', 'E']); // D is set for the offer page only
     expect(reviewsFor(reviews(items), 'about.html')).toEqual([]);
   });
 });
@@ -139,26 +139,26 @@ describe('the home page', () => {
 
 describe('the offer page', () => {
   it('writes cards in the offer page\'s markup (a middle dot between name and car, hidden stars, one per line)', () => {
-    const out = applyReviews(offer, 'offer/index.html', reviews([review(), review({ author: 'Omar', car: null })])).html;
+    const out = applyReviews(offer, 'landing/index.html', reviews([review(), review({ author: 'Omar', car: null })])).html;
     expect(cards(out, 'data-review')).toBe(2);
     expect(out).toContain('<footer><span>Sara K. · BMW X5<small class="rv-src">Google review, March 2026</small></span><span class="stars" aria-hidden="true"><svg><use href="#i-star"/></svg>');
     expect(out).toContain('<div class="review-row x-swipe">\n        <article class="review" data-review>');
     expect(out).not.toContain('selected Google review');
   });
   it('a photo path starts with ../ because the offer page is in a folder', () => {
-    const out = applyReviews(offer, 'offer/index.html', reviews([review({ photo_media: PHOTO, photo_alt: '' })]), library).html;
+    const out = applyReviews(offer, 'landing/index.html', reviews([review({ photo_media: PHOTO, photo_alt: '' })]), library).html;
     expect(out).toContain('src="../assets/cms/11111111-1111-1111-1111-111111111111/800w.webp"');
   });
   it('fills the rating panel when both numbers are set, with or without reviews', () => {
-    const both = applyReviews(offer, 'offer/index.html', reviews([], { google_rating: 4.9, google_review_count: 212 })).html;
+    const both = applyReviews(offer, 'landing/index.html', reviews([], { google_rating: 4.9, google_review_count: 212 })).html;
     expect(both).toContain('<b>4.9</b>');
     expect(both).toContain('Google rating from 212 reviews');
     expect(both).not.toContain('<span class="slot">rating</span>');
     expect(cards(both, 'data-review')).toBe(3); // the placeholder cards stay until a review is ready
-    expect(applyReviews(offer, 'offer/index.html', reviews([], { google_rating: 5, google_review_count: 7 })).html).toContain('<b>5.0</b>');
+    expect(applyReviews(offer, 'landing/index.html', reviews([], { google_rating: 5, google_review_count: 7 })).html).toContain('<b>5.0</b>');
   });
   it('never writes rating markup for search engines (DEC-18)', () => {
-    const out = applyReviews(offer, 'offer/index.html', reviews([review()], { google_rating: 4.9, google_review_count: 212 })).html;
+    const out = applyReviews(offer, 'landing/index.html', reviews([review()], { google_rating: 4.9, google_review_count: 212 })).html;
     for (const word of ['AggregateRating', 'ratingValue', 'reviewCount', 'itemprop', 'schema.org/Review']) {
       expect((out.match(new RegExp(word, 'g')) ?? []).length, word).toBe((offer.match(new RegExp(word, 'g')) ?? []).length);
     }
@@ -174,7 +174,7 @@ describe('a release that cannot be built stops the build', () => {
   });
   it('a page whose review row has moved', () => {
     expect(() => applyReviews(home.replace('class="reviews x-swipe"', 'class="reviews"'), 'index.html', reviews([review()]))).toThrow(/not where the build expects/);
-    expect(() => applyReviews(offer.replace('<b><span class="slot">rating</span></b>', ''), 'offer/index.html', reviews([], { google_rating: 4, google_review_count: 3 }))).toThrow(/rating panel/);
+    expect(() => applyReviews(offer.replace('<b><span class="slot">rating</span></b>', ''), 'landing/index.html', reviews([], { google_rating: 4, google_review_count: 3 }))).toThrow(/rating panel/);
   });
 });
 

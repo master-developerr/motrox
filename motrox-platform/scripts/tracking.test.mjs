@@ -363,7 +363,7 @@ describe('page types', () => {
   const cases = [
     ['/', 'home'], ['/index.html', 'home'], ['/services/', 'service_index'], ['/services/index.html', 'service_index'],
     ['/services/ceramic-coating.html', 'service'], ['/services/ceramic-coating', 'service'], ['/blog/', 'blog_index'],
-    ['/blog/minor-vs-major-service.html', 'blog_post'], ['/offer/', 'offer'], ['/about.html', 'about'], ['/contact.html', 'contact'],
+    ['/blog/minor-vs-major-service.html', 'blog_post'], ['/offer/', 'offer'], ['/landing/', 'offer'], ['/about.html', 'about'], ['/contact.html', 'contact'],
     ['/privacy.html', 'legal'], ['/thank-you.html', 'thank_you'], ['/404.html', 'not_found'], ['/whatever', 'other']
   ];
   for (const [path, type] of cases) {
@@ -384,7 +384,7 @@ describe('the offer page quiz', () => {
     <section class="bkq-pane" data-step="1" hidden></section><section class="bkq-pane" data-step="2" hidden></section><section class="bkq-pane" data-step="3" hidden></section>
     <a id="bkSend" href="https://wa.me/971585882654" hidden>Send</a></form></body>`;
   it('counts each new question and the final send, with only the service label', async () => {
-    const s = await open({ url: 'https://www.example-motrox.test/offer/', stored: { v: 'granted', t: Date.now() }, html: quiz });
+    const s = await open({ url: 'https://www.example-motrox.test/landing/', stored: { v: 'granted', t: Date.now() }, html: quiz });
     s.fetchMock.mockClear();
     const panes = [...s.d.querySelectorAll('.bkq-pane')];
     panes[1].hidden = false; panes[0].hidden = true;
