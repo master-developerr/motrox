@@ -113,6 +113,8 @@ describe('buildCaptureSearchOr', () => {
 describe('isOfferPage', () => {
   it('recognises enquiries from the offer page quiz, and nothing else', () => {
     expect(isOfferPage('offer/index.html')).toBe(true);
+    expect(isOfferPage('landing/index.html')).toBe(true);
+    expect(isOfferPage('/landing/')).toBe(true);
     expect(isOfferPage('/offer/')).toBe(true);
     expect(isOfferPage('index.html')).toBe(false);
     expect(isOfferPage('services/offer-x.html')).toBe(false);

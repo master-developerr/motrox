@@ -7,8 +7,8 @@ import { Input } from '../components/ui/input';
 import { loadPageIndex } from '../lib/overrides';
 import type { PageIndexEntry } from '../lib/slots';
 
-const GROUP_NAME: Record<string, string> = { pages: 'Main pages', services: 'Service pages', blog: 'Blog', offer: 'Offer page' };
-const GROUP_ORDER = ['pages', 'services', 'blog', 'offer'];
+const GROUP_NAME: Record<string, string> = { pages: 'Main pages', services: 'Service pages', blog: 'Blog', landing: 'Landing page' };
+const GROUP_ORDER = ['pages', 'services', 'blog', 'landing'];
 
 function PagesContent() {
   const [pages, setPages] = useState<PageIndexEntry[] | null>(null);

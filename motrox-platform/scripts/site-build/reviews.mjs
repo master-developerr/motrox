@@ -22,7 +22,7 @@ const OFFER = /(<div class="review-row x-swipe">)(\s*(?:<article class="review" 
 const OFFER_RATING = '<b><span class="slot">rating</span></b>';
 const OFFER_COUNT = '<span class="slot">review count</span>';
 
-export const PAGES = Object.freeze({ 'index.html': { key: 'on_home', pattern: HOME }, 'offer/index.html': { key: 'on_offer', pattern: OFFER } });
+export const PAGES = Object.freeze({ 'index.html': { key: 'on_home', pattern: HOME }, 'landing/index.html': { key: 'on_offer', pattern: OFFER } });
 
 /** Checks the reviews in a release. Returns them, or throws listing the problem. Missing means "no reviews feature in this release". */
 export function parseReviews(raw) {
@@ -97,7 +97,7 @@ export function applyReviews(html, page, reviews, media = new Map()) {
   if (!target) return { html, usedMedia: new Set() };
   const shown = reviewsFor(reviews, page);
   const { google_rating: rating, google_review_count: count } = reviews.settings;
-  const offer = page === 'offer/index.html';
+  const offer = page === 'landing/index.html';
   const showRating = offer && rating !== null && count !== null;
   if (shown.length === 0 && !showRating) return { html, usedMedia: new Set() };
 

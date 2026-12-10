@@ -93,10 +93,19 @@ describe('the server rules: addresses', () => {
     expect(visit('http://staging.motroxauto.ae/brakes.html').final).toBe('https://staging.motroxauto.ae/services/brake-service.html');
   });
   it('serves the site as it is: pages, scripts, and the hosting check files', () => {
-    for (const p of ['/', '/about.html', '/services/', '/services/brake-service.html', '/assets/js/tracking.js', '/offer/', '/robots.txt', '/.well-known/acme-challenge/abc', `/${MANIFEST_NAME}`]) {
+    for (const p of ['/', '/about.html', '/services/', '/services/brake-service.html', '/assets/js/tracking.js', '/landing/', '/robots.txt', '/.well-known/acme-challenge/abc', `/${MANIFEST_NAME}`]) {
       const v = visit(`https://www.motroxauto.ae${p}`);
       expect(v, p).toMatchObject({ status: 200, final: `https://www.motroxauto.ae${p}` });
     }
+  });
+  it('sends the old landing page address /offer/ to /landing/ in one 301, keeping the advert tags', () => {
+    for (const from of ['/offer/', '/offer', '/offer/index.html']) {
+      const v = visit(`https://www.motroxauto.ae${from}?utm_source=google&gclid=abc`);
+      expect(v.final, from).toBe('https://www.motroxauto.ae/landing/?utm_source=google&gclid=abc');
+      expect(v.chain.map((c) => c.status), from).toEqual([301, 200]);
+    }
+    expect(visit('https://www.motroxauto.ae/landing/').status).toBe(200);
+    expect(visit('https://www.motroxauto.ae/offers.html').status).toBe(200); // only the folder, not any name that starts with "offer"
   });
   it('never serves hidden files or folders', () => {
     for (const p of ['/.env', '/.git/config', '/.htpasswd', '/assets/.DS_Store', '/blog/.hidden']) expect(visit(`https://www.motroxauto.ae${p}`).status, p).toBe(403);

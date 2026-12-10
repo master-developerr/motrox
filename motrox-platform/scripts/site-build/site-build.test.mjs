@@ -150,7 +150,7 @@ describe('opening hours', () => {
     const { out, counts } = build({ hours });
     expect(countIn(out, 'opening hours, every day')).toBe(0);
     expect(read(out, 'contact.html')).toContain(`<b>${text}</b>`);
-    expect(read(out, 'offer/index.html')).toContain(`<span>${text}</span>`);
+    expect(read(out, 'landing/index.html')).toContain(`<span>${text}</span>`);
     expect(counts.schema_telephone).toBe(38);
     expect(countIn(out, '"openingHoursSpecification": [')).toBe(38);
     expect(read(out, 'index.html')).toContain('"openingHoursSpecification": [{"@type": "OpeningHoursSpecification", "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], "opens": "09:00", "closes": "19:00"}]');

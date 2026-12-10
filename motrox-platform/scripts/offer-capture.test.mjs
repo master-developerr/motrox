@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const root = new URL('../../', import.meta.url);
 const SCRIPT = readFileSync(new URL('assets/js/offer.js', root), 'utf8');
-const PAGE = readFileSync(new URL('offer/index.html', root), 'utf8');
+const PAGE = readFileSync(new URL('landing/index.html', root), 'utf8');
 
 const QUIZ = `<form id="bkb"><section class="bkq-pane">
   <button type="button" class="bkc" data-g="svc" data-v="Brake service" aria-pressed="true"></button>
@@ -19,7 +19,7 @@ const QUIZ = `<form id="bkb"><section class="bkq-pane">
   <a id="bkSend" href="https://wa.me/971585882654">Send</a></section></form>`;
 
 function setup({ config = { apiBase: 'https://api.test/api/v1' }, pending = '' } = {}) {
-  const dom = new JSDOM(`<!doctype html><body>${QUIZ}</body>`, { url: 'https://www.motroxauto.ae/offer/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const dom = new JSDOM(`<!doctype html><body>${QUIZ}</body>`, { url: 'https://www.motroxauto.ae/landing/', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   const calls = [];
   w.MOTROX_CONFIG = config;
@@ -48,7 +48,7 @@ describe('offer page quiz sends to the API', () => {
     const lead = calls.find((c) => c.url.endsWith('/leads'));
     expect(lead).toBeTruthy();
     expect(lead.body).toMatchObject({
-      name: 'Sara', phone: '+971 50 123 4567', car: 'BMW X5 2019', service: 'Brake service, AC service', contact_pref: 'WhatsApp', page: 'offer/index.html',
+      name: 'Sara', phone: '+971 50 123 4567', car: 'BMW X5 2019', service: 'Brake service, AC service', contact_pref: 'WhatsApp', page: 'landing/index.html',
     });
     expect(lead.body.message).toBe('Booking quiz on the offer page.\nService: Brake service, AC service\nCar: BMW X5 2019\nWhen: Tomorrow, morning');
     expect(lead.body.idempotency_key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

@@ -61,7 +61,7 @@
     if (/^\/services\//.test(p)) return 'service';
     if (p === '/blog') return 'blog_index';
     if (/^\/blog\//.test(p)) return 'blog_post';
-    if (/^\/offer/.test(p)) return 'offer';
+    if (/^\/(landing|offer)/.test(p)) return 'offer';
     var m = { '/about': 'about', '/contact': 'contact', '/gallery': 'gallery', '/social': 'social', '/privacy': 'legal', '/terms': 'legal', '/thank-you': 'thank_you', '/404': 'not_found' };
     return m[p] || 'other';
   }

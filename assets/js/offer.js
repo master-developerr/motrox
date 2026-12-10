@@ -101,7 +101,7 @@
       service: svc.join(', ').slice(0, 120),
       message: lines.join('\n').slice(0, 4000),
       contact_pref: 'WhatsApp',
-      page: 'offer/index.html'
+      page: 'landing/index.html'
     };
   }
   /* Meta: the browser identifiers (only while the pixel runs) and whether the visitor said no */
