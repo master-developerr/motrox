@@ -58,13 +58,20 @@ describe('the landing page review cards', () => {
 });
 
 describe('the Google reviews widget on the home page', () => {
-  it('holds the SociableKIT embed, loaded lazily, and no longer the placeholder cards', () => {
+  it('holds the SociableKIT embed, loaded right after the page has loaded, and no longer the placeholder cards', () => {
     expect(WIDGET.test(homeLive)).toBe(true);
     expect(homeLive).toContain('<div class="sk-ww-google-reviews" data-embed-id="25734976"></div>');
     expect(homeLive).toContain('data-sk-src="https://widgets.sociablekit.com/google-reviews/widget.js"');
-    expect(homeLive).not.toMatch(/<script[^>]+sociablekit/); // never loaded before the section is near the screen
+    expect(homeLive).not.toMatch(/<script[^>]+sociablekit/); // never a plain script tag: the main site script starts it after the page has loaded
     expect(homeLive).not.toContain('selected Google review');
     expect(read('assets/js/site.js')).toContain("getElementById('revWidget')");
+  });
+  it('starts loading on arrival (after the page load), not only when the section is scrolled near', () => {
+    const js = read('assets/js/site.js');
+    const block = js.slice(js.indexOf("getElementById('revWidget')"), js.indexOf('.sk_branding'));
+    expect(block).toContain("d.readyState==='complete'");
+    expect(block).toContain("addEventListener('load'");
+    expect(block).not.toContain('IntersectionObserver');
   });
   it('hides the vendor credit line with a watcher, because the vendor forces it visible inline', () => {
     const js = read('assets/js/site.js');
