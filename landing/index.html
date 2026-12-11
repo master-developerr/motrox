@@ -417,15 +417,35 @@ p{margin:0;text-wrap:pretty}
 .rating-panel p{font-family:var(--display);font-size:clamp(20px,2vw,26px);line-height:1.25;letter-spacing:-.01em;font-weight:500;max-width:30ch}
 .rating-panel p span{color:var(--gunmetal)}
 .review-row{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:16px}
-.review{position:relative;background:var(--white);border:1px solid #E1E1E3;border-radius:20px;padding:26px 28px;display:grid;grid-template-columns:60px 1fr;grid-template-areas:"av stars" "av text" "av who";column-gap:20px;row-gap:10px;align-content:start;align-items:start;box-shadow:0 1px 2px rgba(14,14,15,.04),0 10px 28px rgba(14,14,15,.06);transition:box-shadow .25s,transform .25s}
-.review:hover{box-shadow:0 1px 2px rgba(14,14,15,.05),0 18px 40px rgba(14,14,15,.1);transform:translateY(-2px)}
-.review .q{position:absolute;top:22px;right:24px;width:26px;height:26px;color:var(--red);opacity:.9}
-.review .stars{grid-area:stars;align-self:center;min-height:24px}.review .stars svg{width:18px;height:18px}
-.review blockquote{grid-area:text;margin:0;font-size:16px;line-height:1.6;color:var(--gunmetal)}
+.review{position:relative;background:var(--white);border:1px solid #E1E1E3;border-radius:18px;padding:22px 24px;display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-areas:"av who" "av stars" "text text" "more more";grid-template-rows:auto auto auto 30px;column-gap:16px;row-gap:4px;align-content:start;align-items:center;box-shadow:0 1px 2px rgba(14,14,15,.04),0 8px 24px rgba(14,14,15,.06);transition:box-shadow .25s,border-color .25s}
+.review:hover{border-color:#CFD0D4;box-shadow:0 1px 2px rgba(14,14,15,.05),0 14px 34px rgba(14,14,15,.1)}
+.review .q{display:none}
+.review .stars{grid-area:stars;display:flex;gap:2px;min-height:0}.review .stars svg{width:16px;height:16px}
+.review blockquote{grid-area:text;margin:14px 0 0;font-size:15.5px;line-height:1.6;min-height:4.8em;color:var(--gunmetal);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
 .review footer,.review-row .review .rv-who{display:contents}
-.review-row .review .rv-avatar,.review-row .review .rv-photo{grid-area:av;width:56px;height:56px;border-radius:50%;flex:none;object-fit:cover;display:grid;place-items:center;background:linear-gradient(180deg,#F3F3F5,#E2E3E6);color:#9A9EA6;border:1px solid #E1E1E3}
-.review .rv-avatar svg{width:34px;height:34px;margin-top:6px}
-.review-row .review .rv-who>span:last-child{grid-area:who;min-width:0;line-height:1.3;font-weight:600;font-size:15px;color:var(--carbon);margin-top:4px}
+.review-row .review .rv-avatar,.review-row .review .rv-photo{grid-area:av;width:52px;height:52px;border-radius:50%;flex:none;object-fit:cover;display:grid;place-items:center;background:linear-gradient(180deg,#F3F3F5,#E2E3E6);color:#9A9EA6;border:1px solid #E1E1E3}
+.review .rv-avatar svg{width:32px;height:32px;margin-top:6px}
+.review-row .review .rv-who>span:last-child{grid-area:who;min-width:0;line-height:1.3;font-weight:600;font-size:15px;color:var(--carbon);align-self:end}
+.rv-more{grid-area:more;justify-self:end;width:44px;height:44px;margin:-6px -10px -8px 0;border-radius:50%;border:1px solid #E1E1E3;background:#fff;color:var(--carbon);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .2s,border-color .2s}
+.rv-more:hover{background:#F3F3F5;border-color:#C9CACD}
+.rv-more:focus-visible,.rv-close:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.rv-more svg{width:22px;height:22px}
+.rv-dialog{border:0;padding:0;background:transparent;max-width:none;max-height:none;width:min(600px,calc(100vw - 32px));margin:auto;overflow:visible;color:var(--carbon)}
+.rv-dialog::backdrop{background:rgba(14,14,15,.62)}
+@media (prefers-reduced-motion:no-preference){.rv-dialog[open]::backdrop{animation:rvFade .3s ease-out}}
+@keyframes rvFade{from{opacity:0}to{opacity:1}}
+.rv-panel{position:relative;background:#fff;border-radius:20px;padding:28px;max-height:min(84vh,720px);overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.rv-d-head{display:grid;grid-template-columns:56px minmax(0,1fr);column-gap:16px;align-items:center;padding-right:48px}
+.rv-d-av .rv-avatar,.rv-d-av .rv-photo{width:56px;height:56px;border-radius:50%;object-fit:cover;display:grid;place-items:center;color:#fff}
+.rv-d-av .rv-avatar svg{width:34px;height:34px;margin-top:6px}
+.rv-d-name{font-weight:600;font-size:17px;line-height:1.3}
+.rv-d-head .stars{display:flex;gap:2px;margin-top:4px}.rv-d-head .stars svg{width:16px;height:16px}
+.rv-d-head small{display:block;font-size:12.5px;color:var(--gunmetal);margin-top:2px}
+.rv-d-text{margin:20px 0 0;font-size:17px;line-height:1.65;color:var(--carbon)}
+.rv-close{position:absolute;top:12px;right:12px;width:44px;height:44px;border-radius:50%;border:0;background:#F3F3F5;color:var(--carbon);display:grid;place-items:center;cursor:pointer;padding:0}
+.rv-close:hover{background:#E6E7EA}.rv-close svg{width:20px;height:20px}
+html.rv-lock{overflow:hidden}
+.rv-avatar.c6{background:linear-gradient(135deg,#B84DAA,#8A2E80)}
 .review .rv-tick{vertical-align:-2px;margin-left:3px}
 .g-logo{width:48px;height:48px;border-radius:50%;background:#fff;border:1px solid #E1E1E3;box-shadow:0 2px 8px rgba(14,14,15,.1);display:grid;place-items:center;flex:none}.g-logo svg{width:26px;height:26px}
 .g-label{display:block;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--carbon);margin-bottom:4px}
@@ -786,13 +806,11 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
   .rating-panel{padding:20px;gap:14px}
   .rating-panel p{font-size:18px}.rating-panel p span{display:none}
   .rating-panel .btn{width:100%}
-  .review{min-height:0;padding:18px;grid-template-columns:48px 1fr;grid-template-areas:"av who" "stars stars" "text text";column-gap:12px;row-gap:12px;align-items:center}
+  .review{min-height:0;padding:18px;grid-template-columns:48px minmax(0,1fr);column-gap:14px}
   .review-row .review .rv-avatar,.review-row .review .rv-photo{width:48px;height:48px}.review .rv-avatar svg{width:30px;height:30px}
-  .review-row .review .rv-who>span:last-child{margin-top:0;padding-right:30px}
-  .review blockquote{font-size:15px;line-height:1.55}
-  .review .stars{min-height:0}
-  .review .q{top:18px;right:16px;width:22px;height:22px}
-  .review-row.x-swipe{align-items:flex-start!important}
+  .review blockquote{font-size:15px;line-height:1.55;min-height:4.65em;margin-top:12px}
+  .rv-panel{padding:22px 18px}.rv-d-text{font-size:16px}
+  .review-row.x-swipe{align-items:stretch!important}
   .review-row.x-swipe>.review{flex-basis:88%!important}
   .g-score{flex-wrap:wrap;gap:14px}.g-score b{font-size:56px}.g-logo{width:40px;height:40px}.g-logo svg{width:22px;height:22px}
   .rev-mid{flex-direction:row;align-items:center;gap:12px}.rv-stack .rv-avatar{width:32px;height:32px}.rv-stack .rv-avatar svg{width:20px;height:20px}
@@ -2062,6 +2080,56 @@ setTimeout(open,3000);})();</script>
 
   document.fonts&&document.fonts.ready.then(()=>ScrollTrigger.refresh());
 
+})();
+</script>
+<script>
+/* Reviews: long reviews get a three-dots button that opens the full text in a popup */
+(function(){
+  var cards=[].slice.call(document.querySelectorAll('.review-row .review'));
+  if(!cards.length||!document.createElement('dialog').showModal)return;
+  var reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var dlg=document.createElement('dialog');
+  dlg.className='rv-dialog';dlg.setAttribute('aria-labelledby','rvDName');
+  dlg.innerHTML='<div class="rv-panel"><button type="button" class="rv-close" aria-label="Close review"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><div class="rv-d-head"><span class="rv-d-av"></span><div><div class="rv-d-name" id="rvDName"></div><div class="rv-d-stars"></div><small class="rv-d-src"></small></div></div><p class="rv-d-text"></p></div>';
+  document.body.appendChild(dlg);
+  var panel=dlg.querySelector('.rv-panel'),opener=null;
+  function nameOf(c){var s=c.querySelector('.rv-who>span:last-child'),t='';if(s)[].forEach.call(s.childNodes,function(n){if(n.nodeType===3)t+=n.textContent;});return t.trim();}
+  function open(c,btn){
+    var i=cards.indexOf(c),av=c.querySelector('.rv-avatar,.rv-photo'),st=c.querySelector('.stars'),src=c.querySelector('.rv-src');
+    opener=btn;
+    var slot=dlg.querySelector('.rv-d-av');slot.textContent='';
+    if(av){var a=av.cloneNode(true);a.classList.add('c'+(i%6+1));slot.appendChild(a);}
+    dlg.querySelector('.rv-d-name').textContent=nameOf(c);
+    var sw=dlg.querySelector('.rv-d-stars');sw.textContent='';if(st)sw.appendChild(st.cloneNode(true));
+    dlg.querySelector('.rv-d-src').textContent=src?src.textContent:'';
+    dlg.querySelector('.rv-d-text').textContent=c.querySelector('blockquote').textContent;
+    panel.scrollTop=0;
+    document.documentElement.classList.add('rv-lock');
+    dlg.showModal();
+    if(window.gsap&&!reduce)gsap.fromTo(panel,{y:28,scale:.97,autoAlpha:0},{y:0,scale:1,autoAlpha:1,duration:.4,ease:'power3.out',overwrite:true});
+  }
+  function close(){
+    if(!dlg.open)return;
+    if(window.gsap&&!reduce)gsap.to(panel,{y:14,autoAlpha:0,duration:.2,ease:'power2.in',overwrite:true,onComplete:function(){dlg.close();}});
+    else dlg.close();
+  }
+  dlg.addEventListener('cancel',function(e){e.preventDefault();close();});
+  dlg.addEventListener('click',function(e){if(e.target===dlg||e.target.closest('.rv-close'))close();});
+  dlg.addEventListener('close',function(){document.documentElement.classList.remove('rv-lock');if(opener)opener.focus();});
+  var dots='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg>';
+  function scan(){
+    cards.forEach(function(c){
+      var bq=c.querySelector('blockquote'),b=c.querySelector('.rv-more');
+      var over=bq&&bq.scrollHeight>bq.clientHeight+1;
+      if(over&&!b){
+        b=document.createElement('button');b.type='button';b.className='rv-more';
+        b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-label','Read the full review by '+nameOf(c));
+        b.innerHTML=dots;b.addEventListener('click',function(){open(c,b);});c.appendChild(b);
+      }else if(!over&&b){b.remove();}
+    });
+  }
+  var t;addEventListener('resize',function(){clearTimeout(t);t=setTimeout(scan,200);});
+  scan();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(scan);addEventListener('load',scan);
 })();
 </script>
 <script>
