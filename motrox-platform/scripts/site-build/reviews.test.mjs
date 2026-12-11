@@ -40,6 +40,22 @@ const home = homeLive.replace(WIDGET, () => OLD_ROW);
 const offer = read('landing/index.html');
 const cards = (html, cls) => [...html.matchAll(new RegExp(`<article class="review" ${cls}>`, 'g'))].length;
 
+describe('the landing page review cards', () => {
+  it('shows six real Google reviews as static cards, with an initial avatar, a tick and Google links', () => {
+    expect(cards(offer, 'data-review')).toBe(6);
+    expect(offer).not.toContain('selected Google review');
+    expect((offer.match(/class="rv-avatar"/g) ?? []).length).toBe(6);
+    expect(offer).toContain('search.google.com/local/reviews?placeid=ChIJy3TVIHFpXz4RbfHEPzX0raU');
+    expect(offer).toContain('search.google.com/local/writereview?placeid=ChIJy3TVIHFpXz4RbfHEPzX0raU');
+  });
+  it('can still be replaced from the Admin, and a rating set there fills the panel', () => {
+    const out = applyReviews(offer, 'landing/index.html', reviews([review()], { google_rating: 4.9, google_review_count: 400 })).html;
+    expect(cards(out, 'data-review')).toBe(1);
+    expect(out).toContain('<b>4.9</b>');
+    expect(out).toContain('Google rating from 400 reviews');
+  });
+});
+
 describe('the Google reviews widget on the home page', () => {
   it('holds the SociableKIT embed, loaded lazily, and no longer the placeholder cards', () => {
     expect(WIDGET.test(homeLive)).toBe(true);
@@ -67,16 +83,16 @@ describe('the Google reviews widget on the home page', () => {
 describe('the review cards as they are today', () => {
   it('both pages have three placeholder cards, and the offer page a rating panel', () => {
     expect(cards(home, 'data-glow')).toBe(3);
-    expect(cards(offer, 'data-review')).toBe(3);
-    expect(offer).toContain('<b><span class="slot">rating</span></b>');
-    expect(offer).toContain('<span class="slot">review count</span>');
+    expect(cards(offer, 'data-review')).toBe(6);
+    expect(offer).toContain('<b><span class="slot">4.8</span></b>');
+    expect(offer).toContain('<span class="slot">377</span> reviews</small>');
   });
   it('are found by the page editor as text managed under Reviews, not as ordinary text', () => {
     const homeSlots = scan(home, 'index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|customer name/.test(s.text));
     expect(homeSlots).toHaveLength(6);
     expect(homeSlots.every((s) => s.reviews)).toBe(true);
-    const offerSlots = scan(offer, 'landing/index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|^rating$|review count/.test(s.text));
-    expect(offerSlots.length).toBeGreaterThanOrEqual(5);
+    const offerSlots = scan(offer, 'landing/index.html').slots.filter((s) => s.kind === 'text' && /honest garage|^4\.8$|^377$/.test(s.text));
+    expect(offerSlots.length).toBeGreaterThanOrEqual(3);
     expect(offerSlots.every((s) => s.reviews)).toBe(true);
   });
   it('the offer page, which has no <body> tag, is now scanned (it found nothing before)', () => {
@@ -185,7 +201,7 @@ describe('the offer page', () => {
     expect(both).toContain('<b>4.9</b>');
     expect(both).toContain('Google rating from 212 reviews');
     expect(both).not.toContain('<span class="slot">rating</span>');
-    expect(cards(both, 'data-review')).toBe(3); // the placeholder cards stay until a review is ready
+    expect(cards(both, 'data-review')).toBe(6); // the page's own review cards stay until a review is set to show
     expect(applyReviews(offer, 'landing/index.html', reviews([], { google_rating: 5, google_review_count: 7 })).html).toContain('<b>5.0</b>');
   });
   it('never writes rating markup for search engines (DEC-18)', () => {
@@ -205,7 +221,7 @@ describe('a release that cannot be built stops the build', () => {
   });
   it('a page whose review row has moved', () => {
     expect(() => applyReviews(home.replace('class="reviews x-swipe"', 'class="reviews"'), 'index.html', reviews([review()]))).toThrow(/not where the build expects/);
-    expect(() => applyReviews(offer.replace('<b><span class="slot">rating</span></b>', ''), 'landing/index.html', reviews([], { google_rating: 4, google_review_count: 3 }))).toThrow(/rating panel/);
+    expect(() => applyReviews(offer.replace('<b><span class="slot">4.8</span></b>', ''), 'landing/index.html', reviews([], { google_rating: 4, google_review_count: 3 }))).toThrow(/rating panel/);
   });
 });
 
