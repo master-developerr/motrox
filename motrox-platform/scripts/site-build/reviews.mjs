@@ -19,8 +19,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The two pages that show reviews, with the part of each page that holds the cards. */
 const HOME = /(<div class="reviews x-swipe"[^>]*>)((?:<article class="review" data-glow>[\s\S]*?<\/article>)+)(<\/div>)/;
 const OFFER = /(<div class="review-row x-swipe">)(\s*(?:<article class="review" data-review>[\s\S]*?<\/article>\s*)+)(<\/div>)/;
-const OFFER_RATING = '<b><span class="slot">rating</span></b>';
-const OFFER_COUNT = '<span class="slot">review count</span>';
+const OFFER_RATING = /<b><span class="slot">(?:rating|\d(?:\.\d)?)<\/span><\/b>/;
+const OFFER_COUNT = /<span class="slot">(?:review count|\d{1,6})<\/span>(?= reviews<\/small>)/;
 
 const WIDGET_MARK = 'sk-ww-google-reviews';
 export const PAGES = Object.freeze({ 'index.html': { key: 'on_home', pattern: HOME }, 'landing/index.html': { key: 'on_offer', pattern: OFFER } });
@@ -112,7 +112,7 @@ export function applyReviews(html, page, reviews, media = new Map()) {
     if (/<\/head>/.test(out)) out = out.replace('</head>', () => `${EXTRA_STYLE}</head>`);
   }
   if (showRating) {
-    if (!out.includes(OFFER_RATING) || !out.includes(OFFER_COUNT)) throw new Error('The rating panel on the offer page is not where the build expects it, so nothing was published.');
+    if (!OFFER_RATING.test(out) || !OFFER_COUNT.test(out)) throw new Error('The rating panel on the offer page is not where the build expects it, so nothing was published.');
     out = out.replace(OFFER_RATING, () => `<b>${Number(rating).toFixed(1)}</b>`).replace(OFFER_COUNT, () => String(count));
   }
   return { html: out, usedMedia: new Set(shown.filter((r) => r.photo_media).map((r) => r.photo_media)) };
