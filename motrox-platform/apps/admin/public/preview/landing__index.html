@@ -427,6 +427,17 @@ p{margin:0;text-wrap:pretty}
 .review .rv-avatar svg{width:34px;height:34px;margin-top:6px}
 .review-row .review .rv-who>span:last-child{grid-area:who;min-width:0;line-height:1.3;font-weight:600;font-size:15px;color:var(--carbon);margin-top:4px}
 .review .rv-tick{vertical-align:-2px;margin-left:3px}
+.g-logo{width:48px;height:48px;border-radius:50%;background:#fff;border:1px solid #E1E1E3;box-shadow:0 2px 8px rgba(14,14,15,.1);display:grid;place-items:center;flex:none}.g-logo svg{width:26px;height:26px}
+.g-label{display:block;font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--carbon);margin-bottom:4px}
+.rev-mid{display:flex;flex-direction:column;gap:14px}
+.rv-stack{display:flex}.rv-stack .rv-avatar{width:38px;height:38px;margin-left:-10px;border:2px solid #fff;border-radius:50%;display:grid;place-items:center;color:#fff}.rv-stack .rv-avatar:first-child{margin-left:0}.rv-stack .rv-avatar svg{width:24px;height:24px;margin-top:5px}
+.review-row .review .rv-avatar{color:#fff;border:0}
+.rv-avatar.c1,.review-row .review:nth-child(6n+1) .rv-avatar{background:linear-gradient(135deg,#E23645,#C60C20)}
+.rv-avatar.c2,.review-row .review:nth-child(6n+2) .rv-avatar{background:linear-gradient(135deg,#F0A020,#D9780A)}
+.rv-avatar.c3,.review-row .review:nth-child(6n+3) .rv-avatar{background:linear-gradient(135deg,#27B39B,#0E8F7C)}
+.rv-avatar.c4,.review-row .review:nth-child(6n+4) .rv-avatar{background:linear-gradient(135deg,#6B77E8,#4350C4)}
+.rv-avatar.c5,.review-row .review:nth-child(6n+5) .rv-avatar{background:linear-gradient(135deg,#4A4E57,#2C2E33)}
+.review-row .review:nth-child(6n) .rv-avatar{background:linear-gradient(135deg,#B84DAA,#8A2E80)}
 .review small.rv-src{display:block;font-weight:400;font-size:12.5px;color:var(--gunmetal);opacity:1;margin-top:2px}
 .reviews-sec{padding-top:12px;padding-bottom:clamp(64px,8vw,104px)}
 
@@ -511,7 +522,7 @@ p{margin:0;text-wrap:pretty}
 .loc-acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:32px}
 
 @media (max-width:1100px){
-  .rating-panel{grid-template-columns:1fr}
+  .rating-panel{grid-template-columns:minmax(0,1fr)}.rating-panel>*,.rev-mid>*{min-width:0}
   .review-row{grid-template-columns:1fr}
   .why{grid-template-columns:1fr 1fr}
   .why div{border-right:1px solid rgba(255,255,255,.18)!important;border-bottom:1px solid rgba(255,255,255,.18)!important}
@@ -775,9 +786,16 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
   .rating-panel{padding:20px;gap:14px}
   .rating-panel p{font-size:18px}.rating-panel p span{display:none}
   .rating-panel .btn{width:100%}
-  .review{min-height:0;padding:18px;grid-template-columns:48px 1fr;column-gap:14px}
-  .review-row .review .rv-avatar,.review-row .review .rv-photo{width:44px;height:44px}.review .rv-avatar svg{width:28px;height:28px}
-  .review .q{top:16px;right:16px;width:22px;height:22px}
+  .review{min-height:0;padding:18px;grid-template-columns:48px 1fr;grid-template-areas:"av who" "stars stars" "text text";column-gap:12px;row-gap:12px;align-items:center}
+  .review-row .review .rv-avatar,.review-row .review .rv-photo{width:48px;height:48px}.review .rv-avatar svg{width:30px;height:30px}
+  .review-row .review .rv-who>span:last-child{margin-top:0;padding-right:30px}
+  .review blockquote{font-size:15px;line-height:1.55}
+  .review .stars{min-height:0}
+  .review .q{top:18px;right:16px;width:22px;height:22px}
+  .review-row.x-swipe{align-items:flex-start!important}
+  .review-row.x-swipe>.review{flex-basis:88%!important}
+  .g-score{flex-wrap:wrap;gap:14px}.g-score b{font-size:56px}.g-logo{width:40px;height:40px}.g-logo svg{width:22px;height:22px}
+  .rev-mid{flex-direction:row;align-items:center;gap:12px}.rv-stack .rv-avatar{width:32px;height:32px}.rv-stack .rv-avatar svg{width:20px;height:20px}
   .reviews-sec{padding-bottom:48px}
   /* about */
   .about-grid{margin-top:28px}
@@ -1336,13 +1354,15 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
     <div class="wrap reviews-top">
       <div class="rating-panel" data-reveal>
         <div class="g-score">
+          <span class="g-logo"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg></span>
           <b><mx-t data-k="p:landing/index.html:t:e2607f6b78:0">4.8</mx-t></b>
           <div>
+            <span class="g-label"><mx-t data-k="p:landing/index.html:t:ab027155bc:0">Google reviews</mx-t></span>
             <div class="stars" aria-hidden="true"><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg></div>
             <small><mx-t data-k="p:landing/index.html:t:3fc6fb1126:0">Google rating from 377 reviews</mx-t></small>
           </div>
         </div>
-        <p id="rev-h"><mx-t data-k="p:landing/index.html:t:6ba93a3960:0">Drivers trust us with the cars they care about most. </mx-t><span><mx-t data-k="p:landing/index.html:t:95659d0347:0">Read what they say, then see for yourself.</mx-t></span></p>
+        <div class="rev-mid"><span class="rv-stack" aria-hidden="true"><span class="rv-avatar c1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.8 21c0-4.6 3.7-7.2 8.2-7.2s8.2 2.6 8.2 7.2z" fill="currentColor"/></svg></span><span class="rv-avatar c2"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.8 21c0-4.6 3.7-7.2 8.2-7.2s8.2 2.6 8.2 7.2z" fill="currentColor"/></svg></span><span class="rv-avatar c3"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.8 21c0-4.6 3.7-7.2 8.2-7.2s8.2 2.6 8.2 7.2z" fill="currentColor"/></svg></span><span class="rv-avatar c4"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.8 21c0-4.6 3.7-7.2 8.2-7.2s8.2 2.6 8.2 7.2z" fill="currentColor"/></svg></span><span class="rv-avatar c5"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.8 21c0-4.6 3.7-7.2 8.2-7.2s8.2 2.6 8.2 7.2z" fill="currentColor"/></svg></span></span><p id="rev-h"><mx-t data-k="p:landing/index.html:t:6ba93a3960:0">Drivers trust us with the cars they care about most. </mx-t><span><mx-t data-k="p:landing/index.html:t:95659d0347:0">Read what they say, then see for yourself.</mx-t></span></p></div>
         <a class="btn btn-ghost on-light" href="https://search.google.com/local/reviews?placeid=ChIJy3TVIHFpXz4RbfHEPzX0raU" target="_blank" rel="noopener"><mx-t data-k="p:landing/index.html:t:4d25a2fe0c:0">Read our Google reviews</mx-t><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
       </div>
     </div>
