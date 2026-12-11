@@ -45,8 +45,9 @@ describe('the landing page review cards', () => {
     expect(cards(offer, 'data-review')).toBe(6);
     expect(offer).not.toContain('selected Google review');
     expect((offer.match(/class="rv-avatar"/g) ?? []).length).toBe(6);
+    expect(offer).not.toContain('class="rev-more"'); // no extra buttons under the cards
+    expect(offer).toContain('Read our Google reviews'); // the one button stays in the rating panel
     expect(offer).toContain('search.google.com/local/reviews?placeid=ChIJy3TVIHFpXz4RbfHEPzX0raU');
-    expect(offer).toContain('search.google.com/local/writereview?placeid=ChIJy3TVIHFpXz4RbfHEPzX0raU');
   });
   it('can still be replaced from the Admin, and a rating set there fills the panel', () => {
     const out = applyReviews(offer, 'landing/index.html', reviews([review()], { google_rating: 4.9, google_review_count: 400 })).html;
@@ -84,15 +85,15 @@ describe('the review cards as they are today', () => {
   it('both pages have three placeholder cards, and the offer page a rating panel', () => {
     expect(cards(home, 'data-glow')).toBe(3);
     expect(cards(offer, 'data-review')).toBe(6);
-    expect(offer).toContain('<b><span class="slot">4.8</span></b>');
-    expect(offer).toContain('<span class="slot">377</span> reviews</small>');
+    expect(offer).toContain('<b>4.8</b>');
+    expect(offer).toContain('Google rating from 377 reviews</small>');
   });
   it('are found by the page editor as text managed under Reviews, not as ordinary text', () => {
     const homeSlots = scan(home, 'index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|customer name/.test(s.text));
     expect(homeSlots).toHaveLength(6);
     expect(homeSlots.every((s) => s.reviews)).toBe(true);
     const offerSlots = scan(offer, 'landing/index.html').slots.filter((s) => s.kind === 'text' && /honest garage|^4\.8$|^377$/.test(s.text));
-    expect(offerSlots.length).toBeGreaterThanOrEqual(3);
+    expect(offerSlots.length).toBeGreaterThanOrEqual(1);
     expect(offerSlots.every((s) => s.reviews)).toBe(true);
   });
   it('the offer page, which has no <body> tag, is now scanned (it found nothing before)', () => {
@@ -188,7 +189,8 @@ describe('the offer page', () => {
   it('writes cards in the offer page\'s markup (a middle dot between name and car, hidden stars, one per line)', () => {
     const out = applyReviews(offer, 'landing/index.html', reviews([review(), review({ author: 'Omar', car: null })])).html;
     expect(cards(out, 'data-review')).toBe(2);
-    expect(out).toContain('<footer><span>Sara K. · BMW X5<small class="rv-src">Google review, March 2026</small></span><span class="stars" aria-hidden="true"><svg><use href="#i-star"/></svg>');
+    expect(out).toContain('<span>Sara K. · BMW X5<small class="rv-src">Google review, March 2026</small></span></span><span class="stars" aria-hidden="true"><svg><use href="#i-star"/></svg>');
+    expect(out).toContain('<span class="rv-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"');
     expect(out).toContain('<div class="review-row x-swipe">\n        <article class="review" data-review>');
     expect(out).not.toContain('selected Google review');
   });
@@ -221,7 +223,7 @@ describe('a release that cannot be built stops the build', () => {
   });
   it('a page whose review row has moved', () => {
     expect(() => applyReviews(home.replace('class="reviews x-swipe"', 'class="reviews"'), 'index.html', reviews([review()]))).toThrow(/not where the build expects/);
-    expect(() => applyReviews(offer.replace('<b><span class="slot">4.8</span></b>', ''), 'landing/index.html', reviews([], { google_rating: 4, google_review_count: 3 }))).toThrow(/rating panel/);
+    expect(() => applyReviews(offer.replace('<b>4.8</b>', ''), 'landing/index.html', reviews([], { google_rating: 4, google_review_count: 3 }))).toThrow(/rating panel/);
   });
 });
 
