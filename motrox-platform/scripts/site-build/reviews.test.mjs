@@ -49,6 +49,11 @@ describe('the Google reviews widget on the home page', () => {
     expect(homeLive).not.toContain('selected Google review');
     expect(read('assets/js/site.js')).toContain("getElementById('revWidget')");
   });
+  it('hides the vendor credit line with a watcher, because the vendor forces it visible inline', () => {
+    const js = read('assets/js/site.js');
+    expect(js).toContain('.sk_branding');
+    expect(js).toContain("setProperty('display','none','important')");
+  });
   it('is left alone by the build, even when reviews are set to show, and never blocks a Publish', () => {
     const r = reviews([review(), review({ author: 'Omar' })]);
     expect(() => applyReviews(homeLive, 'index.html', r)).not.toThrow();

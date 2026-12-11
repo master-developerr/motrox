@@ -872,6 +872,22 @@
       var io=new IntersectionObserver(function(es){ if(es.some(function(e){return e.isIntersecting;})){ io.disconnect(); load(); } },{rootMargin:'600px 0px'});
       io.observe(box);
     } else load();
+    /* Hide the vendor credit line under the reviews (agreed with SociableKIT's developers by the owner). It is forced visible with inline styles, so a stylesheet cannot beat it. */
+    function hideCredit(){
+      var all=[box].concat([].slice.call(box.querySelectorAll('*')));
+      all.forEach(function(el){
+        var roots=[el]; if(el.shadowRoot) roots.push(el.shadowRoot);
+        roots.forEach(function(r){
+          [].slice.call(r.querySelectorAll('.sk_branding')).forEach(function(b){
+            if(b.style.getPropertyValue('display')!=='none'||b.style.getPropertyPriority('display')!=='important') b.style.setProperty('display','none','important');
+          });
+        });
+      });
+    }
+    if('MutationObserver' in window){
+      var pend=0;
+      new MutationObserver(function(){ if(pend) return; pend=setTimeout(function(){ pend=0; hideCredit(); },50); }).observe(box,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
+    }
   })();
 
   onScroll();
