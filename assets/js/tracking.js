@@ -100,6 +100,9 @@
   function gtag() { dl.push(arguments); }
   /* googleConsentDefault 'granted' (set in config.js): the four Google signals start GRANTED, so Google's tags set cookies and count every visit from the first page,
      until the visitor presses "No thanks" or sends Global Privacy Control (a remembered "no" also starts them denied). Anything else starts them denied until Accept. */
+  /* With 'granted', Google Analytics, Google Ads conversions and Tag Manager also stay ACTIVE after "No thanks" or Global Privacy Control, but without cookies (consent denied):
+     Google then receives anonymous signals only. Meta, Clarity and PostHog still stop. */
+  var googleAlways = CFG.googleConsentDefault === 'granted';
   var googleOpen = CFG.googleConsentDefault === 'granted' && !(w.navigator && w.navigator.globalPrivacyControl === true) && readChoice() !== 'denied';
   if (useGtm || useGa) {
     var sig = googleOpen ? 'granted' : 'denied';
@@ -196,7 +199,7 @@
     gaOn = true;
     w['ga-disable-' + GA] = false;
     /* measurement is allowed from here; advertising signals stay denied until the visitor presses Accept */
-    gtag('consent', 'update', { analytics_storage: 'granted' });
+    if (state !== 'denied') gtag('consent', 'update', { analytics_storage: 'granted' });
     var s = d.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA;
     (d.head || d.documentElement).appendChild(s);
     gtag('js', new Date());
@@ -263,7 +266,7 @@
     state = 'denied'; writeChoice('denied'); queue.length = 0; clearOwnStorage();
     if (useGtm || useGa) clearGoogleCookies();
     if (useGtm || useGa) gtag('consent', 'update', { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
-    if (useGa) w['ga-disable-' + GA] = true;
+    if (useGa && !googleAlways) w['ga-disable-' + GA] = true;
     if (typeof w.clarity === 'function') w.clarity('consent', false);
     if (metaOn && typeof w.fbq === 'function') w.fbq('consent', 'revoke');
   }
@@ -271,11 +274,12 @@
   /* The one function the rest of the site uses. Before a choice it keeps a few events; after "no" it drops everything. */
   w.mxTrack = function (event, props, id) {
     var gtmEarly = useGtm && !gtmWait;
-    if (EVENTS.indexOf(event) < 0 || (state === 'denied' && !gtmEarly)) return;
+    var gaKeep = googleAlways && gaOn; /* Analytics keeps counting after "no", cookieless */
+    if (EVENTS.indexOf(event) < 0 || (state === 'denied' && !gtmEarly && !gaKeep)) return;
     var p = clean(Object.assign({ page_type: pageType() }, props));
     if (state === 'granted') { deliver(event, p, id); return; }
-    /* after "no": only Tag Manager hears it, with consent still denied (cookieless signals) */
-    if (state === 'denied') { pushGtm(event, p); return; }
+    /* after "no": only Tag Manager and Google Analytics hear it, with consent still denied (cookieless signals) */
+    if (state === 'denied') { if (gtmEarly) pushGtm(event, p); if (gaKeep) gaDeliver(event, p); return; }
     /* no choice yet: the Meta Pixel and Tag Manager (when set not to wait) get it now; the others keep a few events until a choice is made */
     var sentMeta = metaOn && !metaWait;
     var sentGa = gaOn && !gaWait;
@@ -299,7 +303,7 @@
     banner.className = 'mx-consent'; banner.setAttribute('role', 'region'); banner.setAttribute('aria-label', 'Cookies and analytics');
     var early = useMeta && !metaWait, earlyGa = useGa && !gaWait, earlyGtm = useGtm && !gtmWait;
     var gtmNote = !earlyGtm ? ''
-      : googleOpen ? ' Google\'s measurement and advert tags also start as soon as you visit and may set cookies; choose No thanks to stop the cookies. A limited count of visits and enquiries without cookies continues.'
+      : googleOpen ? ' Google\'s measurement and advert tags also start as soon as you visit and may set cookies; choose No thanks to stop the cookies. Google Analytics and Google Ads then keep counting visits and enquiries without cookies.'
       : ' Google\'s measurement tag also runs in a limited mode without cookies, even if you say No thanks, so we can count visits and enquiries.';
     var starts = early && earlyGa ? 'Counting visits with Google Analytics and measuring our Facebook and Instagram adverts starts'
       : early ? 'Measuring our Facebook and Instagram adverts starts'
@@ -377,7 +381,7 @@
     else openBanner();
     if (useGtm && !gtmWait) startGtm();
     if (useMeta && !metaWait && state !== 'denied') startMeta();
-    if (useGa && !gaWait && state !== 'denied') startGa();
+    if (useGa && !gaWait && (state !== 'denied' || googleAlways)) startGa();
     hashOpen();
   }
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', start); else start();

@@ -91,6 +91,44 @@ describe('when Google Analytics loads', () => {
   });
 });
 
+describe('googleConsentDefault "granted": Analytics stays active after No thanks, without cookies', () => {
+  const OPEN = { googleConsentDefault: 'granted' };
+  const FOUR_DENIED_NOW = { ad_storage: 'denied', analytics_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' };
+  it('starts with all four signals granted and loads at once', () => {
+    const s = boot({ cfg: OPEN });
+    expect(s.calls()[0]).toEqual(['consent', 'default', FOUR_GRANTED]);
+    expect(s.scripts()).toHaveLength(1);
+    expect(s.calls().filter((c) => c[0] === 'config')).toHaveLength(1);
+  });
+  it('No thanks denies all four but keeps Analytics running and counting events', () => {
+    const s = boot({ cfg: OPEN });
+    s.w.document.cookie = '_ga=GA1.1.1.1; path=/';
+    s.press('no');
+    expect(s.calls()).toContainEqual(['consent', 'update', FOUR_DENIED_NOW]);
+    expect(s.w['ga-disable-' + ID]).toBeFalsy();
+    expect(s.w.document.cookie).not.toMatch(/_ga=/);
+    s.w.mxTrack('phone_click', { location: 'footer' });
+    expect(s.events()).toContainEqual(['event', 'phone_click', { location: 'footer' }]);
+  });
+  it('Global Privacy Control and a remembered no: Analytics still loads, consent stays denied, no cookie permission is granted', () => {
+    for (const s of [boot({ cfg: OPEN, gpc: true }), boot({ cfg: OPEN, saved: 'denied' })]) {
+      expect(s.calls()[0]).toEqual(['consent', 'default', FOUR_DENIED]);
+      expect(s.scripts()).toHaveLength(1);
+      expect(s.calls().filter((c) => c[0] === 'config')).toHaveLength(1);
+      expect(s.calls().some((c) => c[0] === 'consent' && c[1] === 'update')).toBe(false);
+      s.w.mxTrack('whatsapp_click', { location: 'header' });
+      expect(s.events()).toContainEqual(['event', 'whatsapp_click', { location: 'header' }]);
+    }
+  });
+  it('without the setting, No thanks still switches Analytics off (the previous behaviour)', () => {
+    const s = boot();
+    s.press('no');
+    expect(s.w['ga-disable-' + ID]).toBe(true);
+    s.w.mxTrack('phone_click', { location: 'footer' });
+    expect(s.events().some((e) => e[1] === 'phone_click')).toBe(false);
+  });
+});
+
 describe('the events', () => {
   it('sends the enquiry and contact events with only harmless properties', () => {
     const s = boot();
