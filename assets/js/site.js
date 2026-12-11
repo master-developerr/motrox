@@ -863,5 +863,16 @@
   window.addEventListener('load',hsSetup);
   if(hsMQ.addEventListener) hsMQ.addEventListener('change',hsSetup);
 
+  /* Google reviews widget (SociableKIT): load its script only when the section is close to the screen */
+  (function(){
+    var box=d.getElementById('revWidget'); if(!box) return;
+    var src=box.getAttribute('data-sk-src'), done=false;
+    function load(){ if(done) return; done=true; var s=d.createElement('script'); s.src=src; s.async=true; d.body.appendChild(s); }
+    if('IntersectionObserver' in window){
+      var io=new IntersectionObserver(function(es){ if(es.some(function(e){return e.isIntersecting;})){ io.disconnect(); load(); } },{rootMargin:'600px 0px'});
+      io.observe(box);
+    } else load();
+  })();
+
   onScroll();
 })();

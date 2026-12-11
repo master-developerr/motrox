@@ -29,9 +29,35 @@ const review = (over = {}) => ({
   photo_media: null, photo_alt: null, on_home: true, on_offer: true, genuine: true, visible: true, ...over,
 });
 const reviews = (items = [], settings = { google_rating: null, google_review_count: null }) => ({ settings, items });
-const home = read('index.html');
+const homeLive = read('index.html');
+// The home page now holds the SociableKIT widget. The build can still write our own cards, so these tests use the page as it was
+// (three placeholder cards) by swapping the widget holder back for the old card row.
+const STAR = '<svg aria-hidden="true"><use href="#i-star"/></svg>';
+const oldCard = (n) => `<article class="review" data-glow><svg aria-hidden="true" class="q"><use href="#i-quote"/></svg><blockquote><span class="slot">selected Google review ${n}</span></blockquote><footer><span class="slot">customer name, car</span><span class="stars" role="img" aria-label="5 stars">${STAR.repeat(5)}</span></footer></article>`;
+const OLD_ROW = `<div class="reviews x-swipe" data-stagger tabindex="0" role="region" aria-label="Customer reviews">${[1, 2, 3].map(oldCard).join('')}</div>`;
+const WIDGET = /<div class="rev-widget" id="revWidget"[\s\S]*?<\/noscript><\/div>/;
+const home = homeLive.replace(WIDGET, () => OLD_ROW);
 const offer = read('landing/index.html');
 const cards = (html, cls) => [...html.matchAll(new RegExp(`<article class="review" ${cls}>`, 'g'))].length;
+
+describe('the Google reviews widget on the home page', () => {
+  it('holds the SociableKIT embed, loaded lazily, and no longer the placeholder cards', () => {
+    expect(WIDGET.test(homeLive)).toBe(true);
+    expect(homeLive).toContain('<div class="sk-ww-google-reviews" data-embed-id="25734976"></div>');
+    expect(homeLive).toContain('data-sk-src="https://widgets.sociablekit.com/google-reviews/widget.js"');
+    expect(homeLive).not.toMatch(/<script[^>]+sociablekit/); // never loaded before the section is near the screen
+    expect(homeLive).not.toContain('selected Google review');
+    expect(read('assets/js/site.js')).toContain("getElementById('revWidget')");
+  });
+  it('is left alone by the build, even when reviews are set to show, and never blocks a Publish', () => {
+    const r = reviews([review(), review({ author: 'Omar' })]);
+    expect(() => applyReviews(homeLive, 'index.html', r)).not.toThrow();
+    expect(applyReviews(homeLive, 'index.html', r).html).toBe(homeLive);
+  });
+  it('a page with neither the widget nor the cards still stops the build', () => {
+    expect(() => applyReviews(homeLive.replace('sk-ww-google-reviews', 'x'), 'index.html', reviews([review()]))).toThrow(/not where the build expects/);
+  });
+});
 
 describe('the review cards as they are today', () => {
   it('both pages have three placeholder cards, and the offer page a rating panel', () => {

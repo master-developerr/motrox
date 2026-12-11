@@ -1651,3 +1651,8 @@ body{position:relative;overflow-x:clip}
 
 .lg-car{cursor:default}
 .lg-car:hover{transform:none}
+/* Google reviews widget holder (SociableKIT): keeps the space so the page does not jump when the widget loads */
+.rev-widget{min-height:320px}
+.rev-fallback{color:rgba(255,255,255,.7)}
+.rev-fallback a{color:var(--red-signal);text-decoration:underline}
+@media (max-width:900px){.rev-widget{min-height:380px}}
