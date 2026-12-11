@@ -22,6 +22,7 @@ const OFFER = /(<div class="review-row x-swipe">)(\s*(?:<article class="review" 
 const OFFER_RATING = /<b><span class="slot">(?:rating|\d(?:\.\d)?)<\/span><\/b>/;
 const OFFER_COUNT = /<span class="slot">(?:review count|\d{1,6})<\/span>(?= reviews<\/small>)/;
 
+const WIDGET_MARK = 'sk-ww-google-reviews';
 export const PAGES = Object.freeze({ 'index.html': { key: 'on_home', pattern: HOME }, 'landing/index.html': { key: 'on_offer', pattern: OFFER } });
 
 /** Checks the reviews in a release. Returns them, or throws listing the problem. Missing means "no reviews feature in this release". */
@@ -100,6 +101,8 @@ export function applyReviews(html, page, reviews, media = new Map()) {
   const offer = page === 'landing/index.html';
   const showRating = offer && rating !== null && count !== null;
   if (shown.length === 0 && !showRating) return { html, usedMedia: new Set() };
+  // The home page now shows Google's own widget instead of our cards: nothing to write, and nothing to refuse.
+  if (page === 'index.html' && html.includes(WIDGET_MARK) && !target.pattern.test(html)) return { html, usedMedia: new Set() };
 
   let out = html;
   if (shown.length > 0) {

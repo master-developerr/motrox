@@ -29,7 +29,14 @@ const review = (over = {}) => ({
   photo_media: null, photo_alt: null, on_home: true, on_offer: true, genuine: true, visible: true, ...over,
 });
 const reviews = (items = [], settings = { google_rating: null, google_review_count: null }) => ({ settings, items });
-const home = read('index.html');
+const homeLive = read('index.html');
+// The home page now holds the SociableKIT widget. The build can still write our own cards, so these tests use the page as it was
+// (three placeholder cards) by swapping the widget holder back for the old card row.
+const STAR = '<svg aria-hidden="true"><use href="#i-star"/></svg>';
+const oldCard = (n) => `<article class="review" data-glow><svg aria-hidden="true" class="q"><use href="#i-quote"/></svg><blockquote><span class="slot">selected Google review ${n}</span></blockquote><footer><span class="slot">customer name, car</span><span class="stars" role="img" aria-label="5 stars">${STAR.repeat(5)}</span></footer></article>`;
+const OLD_ROW = `<div class="reviews x-swipe" data-stagger tabindex="0" role="region" aria-label="Customer reviews">${[1, 2, 3].map(oldCard).join('')}</div>`;
+const WIDGET = /<div class="rev-widget" id="revWidget"[\s\S]*?<\/noscript><\/div>/;
+const home = homeLive.replace(WIDGET, () => OLD_ROW);
 const offer = read('landing/index.html');
 const cards = (html, cls) => [...html.matchAll(new RegExp(`<article class="review" ${cls}>`, 'g'))].length;
 
@@ -49,31 +56,40 @@ describe('the landing page review cards', () => {
   });
 });
 
-describe('the home page review cards', () => {
-  it('shows six real Google reviews as static cards, with an initial avatar and a tick, and no third-party widget', () => {
-    expect(cards(home, 'data-glow')).toBe(6);
-    expect((home.match(/class="rv-avatar"/g) ?? []).length).toBe(6);
-    expect(home).not.toContain('sk-ww-google-reviews');
-    expect(home).not.toMatch(/sociablekit/i);
-    expect(home).not.toContain('selected Google review');
-    expect(home).toContain('search.google.com/local/reviews?placeid=ChIJy3TVIHFpXz4RbfHEPzX0raU');
+describe('the Google reviews widget on the home page', () => {
+  it('holds the SociableKIT embed, loaded lazily, and no longer the placeholder cards', () => {
+    expect(WIDGET.test(homeLive)).toBe(true);
+    expect(homeLive).toContain('<div class="sk-ww-google-reviews" data-embed-id="25734976"></div>');
+    expect(homeLive).toContain('data-sk-src="https://widgets.sociablekit.com/google-reviews/widget.js"');
+    expect(homeLive).not.toMatch(/<script[^>]+sociablekit/); // never loaded before the section is near the screen
+    expect(homeLive).not.toContain('selected Google review');
+    expect(read('assets/js/site.js')).toContain("getElementById('revWidget')");
   });
-  it('can still be replaced from the Admin Reviews screen', () => {
-    const out = applyReviews(home, 'index.html', reviews([review()])).html;
-    expect(cards(out, 'data-glow')).toBe(1);
+  it('hides the vendor credit line with a watcher, because the vendor forces it visible inline', () => {
+    const js = read('assets/js/site.js');
+    expect(js).toContain('.sk_branding');
+    expect(js).toContain("setProperty('display','none','important')");
+  });
+  it('is left alone by the build, even when reviews are set to show, and never blocks a Publish', () => {
+    const r = reviews([review(), review({ author: 'Omar' })]);
+    expect(() => applyReviews(homeLive, 'index.html', r)).not.toThrow();
+    expect(applyReviews(homeLive, 'index.html', r).html).toBe(homeLive);
+  });
+  it('a page with neither the widget nor the cards still stops the build', () => {
+    expect(() => applyReviews(homeLive.replace('sk-ww-google-reviews', 'x'), 'index.html', reviews([review()]))).toThrow(/not where the build expects/);
   });
 });
 
 describe('the review cards as they are today', () => {
   it('both pages have three placeholder cards, and the offer page a rating panel', () => {
-    expect(cards(home, 'data-glow')).toBe(6);
+    expect(cards(home, 'data-glow')).toBe(3);
     expect(cards(offer, 'data-review')).toBe(6);
     expect(offer).toContain('<b><span class="slot">4.8</span></b>');
     expect(offer).toContain('<span class="slot">377</span> reviews</small>');
   });
   it('are found by the page editor as text managed under Reviews, not as ordinary text', () => {
-    const homeSlots = scan(home, 'index.html').slots.filter((s) => s.kind === 'text' && /honest garage|Google review, /.test(s.text));
-    expect(homeSlots.length).toBeGreaterThanOrEqual(6);
+    const homeSlots = scan(home, 'index.html').slots.filter((s) => s.kind === 'text' && /selected Google review|customer name/.test(s.text));
+    expect(homeSlots).toHaveLength(6);
     expect(homeSlots.every((s) => s.reviews)).toBe(true);
     const offerSlots = scan(offer, 'landing/index.html').slots.filter((s) => s.kind === 'text' && /honest garage|^4\.8$|^377$/.test(s.text));
     expect(offerSlots.length).toBeGreaterThanOrEqual(3);
@@ -144,7 +160,7 @@ describe('the home page', () => {
     expect(out).toContain('<blockquote>They found the fault two other garages missed.</blockquote>');
     expect(out).toContain('<span>Sara K., BMW X5<small class="rv-src">Google review, March 2026</small></span><span class="stars" role="img" aria-label="5 stars">');
     expect(out).toContain('<span>Omar<small class="rv-src">Google review, March 2026</small></span><span class="stars" role="img" aria-label="4 stars">');
-    expect((out.match(/<use href="#i-star"\/>/g) ?? []).length - (home.match(/<use href="#i-star"\/>/g) ?? []).length).toBe(5 + 4 - 30);
+    expect((out.match(/<use href="#i-star"\/>/g) ?? []).length - (home.match(/<use href="#i-star"\/>/g) ?? []).length).toBe(5 + 4 - 15);
     // everything before the row of cards and after it is untouched (apart from the few lines of style added to the head)
     expect(out).toContain('<style id="rv-extra">');
     const clean = out.replace(/<style id="rv-extra">[^<]*<\/style>/, '');
