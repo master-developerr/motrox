@@ -19,8 +19,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The two pages that show reviews, with the part of each page that holds the cards. */
 const HOME = /(<div class="reviews x-swipe"[^>]*>)((?:<article class="review" data-glow>[\s\S]*?<\/article>)+)(<\/div>)/;
 const OFFER = /(<div class="review-row x-swipe">)(\s*(?:<article class="review" data-review>[\s\S]*?<\/article>\s*)+)(<\/div>)/;
-const OFFER_RATING = /<b><span class="slot">(?:rating|\d(?:\.\d)?)<\/span><\/b>/;
-const OFFER_COUNT = /<span class="slot">(?:review count|\d{1,6})<\/span>(?= reviews<\/small>)/;
+const OFFER_RATING = /<b>(?:<span class="slot">rating<\/span>|\d(?:\.\d)?)<\/b>/;
+const OFFER_COUNT = /(?:<span class="slot">review count<\/span>|(?<=Google rating from )\d{1,6})(?= reviews<\/small>)/;
 
 const WIDGET_MARK = 'sk-ww-google-reviews';
 export const PAGES = Object.freeze({ 'index.html': { key: 'on_home', pattern: HOME }, 'landing/index.html': { key: 'on_offer', pattern: OFFER } });
@@ -68,6 +68,9 @@ function photo(r, media, page) {
   return { src: relFrom(page, mediaPath(r.photo_media, sizes[0].file)), id: r.photo_media };
 }
 
+/** A plain person icon for a review without a photo (landing page cards). */
+const AVATAR_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.2" r="4.2" fill="currentColor"/><path d="M3.8 21c0-4.6 3.7-7.2 8.2-7.2s8.2 2.6 8.2 7.2z" fill="currentColor"/></svg>';
+
 /** One review card, in the markup of the page it is going on. */
 export function renderCard(r, offer, media, page) {
   const meta = `<small class="rv-src">${esc(r.source)} review${when(r.review_date) ? `, ${when(r.review_date)}` : ''}</small>`;
@@ -75,7 +78,9 @@ export function renderCard(r, offer, media, page) {
   const p = photo(r, media, page);
   const who = p
     ? `<span class="rv-who"><img class="rv-photo" src="${encodeAttr(p.src)}" alt="${encodeAttr(r.photo_alt ?? '')}" width="44" height="44" loading="lazy" decoding="async"><span>${name}${meta}</span></span>`
-    : `<span>${name}${meta}</span>`;
+    : offer
+      ? `<span class="rv-who"><span class="rv-avatar" aria-hidden="true">${AVATAR_ICON}</span><span>${name}${meta}</span></span>`
+      : `<span>${name}${meta}</span>`;
   const label = r.rating === 1 ? '1 star' : `${r.rating} stars`;
   const stars = offer
     ? `<span class="stars" aria-hidden="true">${star(true).repeat(r.rating)}</span>`
