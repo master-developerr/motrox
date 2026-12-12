@@ -54,7 +54,7 @@ jobs:
       VITE_SITE_BASE: ${{ vars.VITE_SITE_BASE }}
       VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22

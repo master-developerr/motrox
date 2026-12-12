@@ -63,7 +63,7 @@ jobs:
       CONTENT_API_BASE: ${{ vars.CONTENT_API_BASE }}
       CONTENT_BUILD_TOKEN: ${{ secrets.CONTENT_BUILD_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
