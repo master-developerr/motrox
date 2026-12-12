@@ -1,8 +1,9 @@
 /* Offer page booking quiz: sends what the visitor chose to the Motrox API, so the admin sees it like any other enquiry.
-   - Only when the visitor gives a phone number (the last step has an optional name and phone). Without one nothing is saved.
+   - Name and phone are required on the last step: "Send on WhatsApp" does nothing but explain what is missing until both look right
+     (the same rules as the enquiry form). Nothing is saved or tracked for a blocked press.
    - While they type a number the half-finished quiz is saved as an "unfinished entry"; pressing "Send on WhatsApp" turns it
      into an enquiry (same key, so it never appears twice).
-   - It never blocks or changes the WhatsApp hand-off: no waiting, no errors shown. A copy the browser could not send is kept
+   - Once both are filled in it never blocks or changes the WhatsApp hand-off: no waiting, no errors shown. A copy the browser could not send is kept
      and retried on the next page load (the same retry list the enquiry form uses).
    - Settings come from assets/js/config.js (apiBase, liveCapture). Nothing is sent when apiBase is empty. */
 (function () {
@@ -11,12 +12,51 @@
   var f = d.getElementById('bkb');
   var CFG = w.MOTROX_CONFIG || {};
   var API = String(CFG.apiBase || '').replace(/\/+$/, '');
-  if (!f || !API) return;
+  if (!f) return;
   var LIVE = CFG.liveCapture !== false;
   var PENDING_KEY = 'motrox_pending_leads', ATTR_KEY = 'motrox_attribution';
   var ATTR_FIELDS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'gbraid', 'wbraid', 'fbclid'];
   var nameIn = d.getElementById('bkName'), phoneIn = d.getElementById('bkPhone'), modelIn = d.getElementById('bkModel'), sendBtn = d.getElementById('bkSend');
   if (!phoneIn || !sendBtn) return;
+
+  /* Name and phone are required. This guard runs even when no API address is set, and it is registered before the save
+     listener below, so a blocked press neither saves nor reaches the tracking script (no conversion is counted). */
+  var errBox = d.getElementById('bkErr'), shown = false;
+  var LETTER; try { LETTER = new RegExp('\\p{L}', 'u'); } catch (e) { LETTER = /[A-Za-zÀ-ɏ؀-ۿ]/; }
+  function nameProblem() {
+    var v = clean(nameIn && nameIn.value);
+    if (!v) return 'Please add your name.';
+    if (v.length < 2 || !LETTER.test(v)) return 'Please enter your name, using letters.';
+    if (/[<>]|https?:|www\./i.test(v)) return 'Please enter just your name.';
+    return '';
+  }
+  function phoneProblem() {
+    var v = clean(phoneIn.value), n = v.replace(/\D/g, '');
+    if (n.length < 7) return 'Please add a number we can reach you on.';
+    if (!/^\+?[0-9\s().\-]+$/.test(v)) return 'Use digits only, for example +971 50 123 4567.';
+    if (n.length > 15) return 'That number is too long. Please check it.';
+    return '';
+  }
+  function ready() { return !nameProblem() && !phoneProblem(); }
+  function showProblems(focus) {
+    var np = nameProblem(), pp = phoneProblem();
+    if (nameIn) nameIn.setAttribute('aria-invalid', np ? 'true' : 'false');
+    phoneIn.setAttribute('aria-invalid', pp ? 'true' : 'false');
+    if (errBox) { errBox.textContent = np && pp ? 'Please add your name and a number we can reach you on.' : np || pp; errBox.hidden = !(np || pp); }
+    if (focus) { var bad = np && nameIn ? nameIn : pp ? phoneIn : null; if (bad) bad.focus(); }
+  }
+  function refresh() { sendBtn.setAttribute('aria-disabled', ready() ? 'false' : 'true'); }
+  function guard(e) {
+    if (ready()) { showProblems(false); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    shown = true; showProblems(true);
+  }
+  sendBtn.addEventListener('click', guard);
+  sendBtn.addEventListener('auxclick', guard);
+  f.addEventListener('input', function () { refresh(); if (shown) showProblems(false); });
+  refresh();
+
+  if (!API) return;
 
   function store(k) { try { return w[k]; } catch (e) { return null; } }
   function uuid() {

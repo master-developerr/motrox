@@ -1,4 +1,5 @@
-// The offer page quiz sends what the visitor chose to the API (assets/js/offer.js), only when they give a phone number.
+// The offer page quiz sends what the visitor chose to the API (assets/js/offer.js). Name and phone are required to send;
+// a half-finished quiz is saved as an unfinished entry once there is a phone number.
 // The page itself is checked too: the fields exist, they sit in the scrolling area, and the script is loaded.
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
@@ -15,7 +16,7 @@ const QUIZ = `<form id="bkb"><section class="bkq-pane">
   <button type="button" class="bkc" data-g="day" data-v="Tomorrow" aria-pressed="true"></button>
   <button type="button" class="bkc" data-g="time" data-v="Morning" aria-pressed="true"></button>
   <input id="bkModel" value="X5 2019">
-  <input id="bkName" name="name"><input id="bkPhone" name="phone">
+  <input id="bkName" name="name"><input id="bkPhone" name="phone"><p id="bkErr" hidden></p>
   <a id="bkSend" href="https://wa.me/971585882654">Send</a></section></form>`;
 
 function setup({ config = { apiBase: 'https://api.test/api/v1' }, pending = '' } = {}) {
@@ -58,27 +59,73 @@ describe('offer page quiz sends to the API', () => {
     expect(tracked[0][2]).toBe('MX-' + lead.body.idempotency_key.replace(/-/g, '').slice(0, 8).toUpperCase());
   });
 
-  it('uses a placeholder name when only a phone is given', async () => {
-    const { calls, type, send } = setup();
-    type('bkPhone', '0501234567');
-    send();
-    await flush();
-    expect(calls.find((c) => c.url.endsWith('/leads')).body.name).toBe('Offer page visitor (no name given)');
+  it('blocks the send when the name or the phone is missing or wrong: nothing saved, nothing tracked, WhatsApp does not open, and it says what to fix', async () => {
+    const cases = [
+      ['', '', 'Please add your name and a number we can reach you on.'],
+      ['', '+971 50 123 4567', 'Please add your name.'],
+      ['S', '+971 50 123 4567', 'Please enter your name, using letters.'],
+      ['12345', '+971 50 123 4567', 'Please enter your name, using letters.'],
+      ['www.spam.com', '+971 50 123 4567', 'Please enter just your name.'],
+      ['Sara', '', 'Please add a number we can reach you on.'],
+      ['Sara', '12345', 'Please add a number we can reach you on.'],
+      ['Sara', '050-abc-1234', 'Use digits only, for example +971 50 123 4567.'],
+      ['Sara', '1234567890123456', 'That number is too long. Please check it.'],
+    ];
+    for (const [name, phone, message] of cases) {
+      const { w, calls, tracked, type, $ } = setup();
+      let reachedPage = 0;
+      w.document.addEventListener('click', () => { reachedPage += 1; });
+      if (name) type('bkName', name);
+      if (phone) type('bkPhone', phone);
+      const ev = new w.MouseEvent('click', { bubbles: true, cancelable: true });
+      $('bkSend').dispatchEvent(ev);
+      await flush();
+      expect(ev.defaultPrevented, `${name} / ${phone}`).toBe(true);
+      expect(reachedPage, 'the tracking script never sees a blocked press').toBe(0);
+      expect(calls).toHaveLength(0);
+      expect(tracked).toHaveLength(0);
+      expect($('bkErr').hidden).toBe(false);
+      expect($('bkErr').textContent).toBe(message);
+      expect($('bkSend').getAttribute('aria-disabled')).toBe('true');
+      expect($('bkSend').getAttribute('href')).toBe('https://wa.me/971585882654');
+    }
   });
 
-  it('saves nothing when no usable phone is given, and does not touch the WhatsApp link', async () => {
-    const { calls, type, send, $ } = setup();
-    type('bkName', 'Sara');
-    type('bkPhone', '12345');
-    send();
-    await flush();
+  it('blocks the send even when no API address is configured, and a middle-click is blocked too', async () => {
+    const { w, calls, type, $ } = setup({ config: { apiBase: '' } });
+    type('bkPhone', '+971501234567');
+    const ev = new w.MouseEvent('click', { bubbles: true, cancelable: true });
+    $('bkSend').dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    const aux = new w.MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+    $('bkSend').dispatchEvent(aux);
+    expect(aux.defaultPrevented).toBe(true);
     expect(calls).toHaveLength(0);
-    expect($('bkSend').getAttribute('href')).toBe('https://wa.me/971585882654');
   });
 
-  it('never stops the click: WhatsApp opens even when saving fails', async () => {
+  it('marks the fields and clears the message as soon as both are fixed, then lets the press through to the page', async () => {
+    const { w, type, $ } = setup();
+    let reachedPage = 0;
+    w.document.addEventListener('click', () => { reachedPage += 1; });
+    $('bkSend').dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect($('bkName').getAttribute('aria-invalid')).toBe('true');
+    expect($('bkPhone').getAttribute('aria-invalid')).toBe('true');
+    type('bkName', 'Sara');
+    expect($('bkName').getAttribute('aria-invalid')).toBe('false');
+    expect($('bkErr').textContent).toBe('Please add a number we can reach you on.');
+    type('bkPhone', '+971 50 123 4567');
+    expect($('bkErr').hidden).toBe(true);
+    expect($('bkSend').getAttribute('aria-disabled')).toBe('false');
+    const ev = new w.MouseEvent('click', { bubbles: true, cancelable: true });
+    $('bkSend').dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(reachedPage).toBe(1);
+  });
+
+  it('never stops the click once name and phone are given: WhatsApp opens even when saving fails', async () => {
     const { w, type, $ } = setup();
     w.fetch = vi.fn(async () => { throw new Error('offline'); });
+    type('bkName', 'Sara');
     type('bkPhone', '+971501234567');
     const ev = new w.MouseEvent('click', { bubbles: true, cancelable: true });
     $('bkSend').dispatchEvent(ev);
@@ -99,9 +146,25 @@ describe('offer page quiz sends to the API', () => {
       vi.advanceTimersByTime(2000);
       await Promise.resolve();
       expect(calls.map((c) => c.url)).toEqual(['https://api.test/api/v1/captures']);
+      expect(calls[0].body.name).toBe('Sara');
       type('bkPhone', '+971501234567');
       vi.advanceTimersByTime(2000);
       expect(calls).toHaveLength(1); // nothing new: not sent again
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still saves an unfinished entry when the visitor typed a phone but left before giving a name', async () => {
+    vi.useFakeTimers();
+    try {
+      const { calls, type } = setup();
+      type('bkPhone', '0501234567');
+      vi.advanceTimersByTime(2000);
+      await Promise.resolve();
+      expect(calls.map((c) => c.url.split('/').pop())).toEqual(['captures']);
+      expect(calls[0].body.name).toBe('Offer page visitor (no name given)');
+      expect(calls[0].body.page).toBe('landing/index.html');
     } finally {
       vi.useRealTimers();
     }
@@ -113,6 +176,7 @@ describe('offer page quiz sends to the API', () => {
       const { calls, type, send } = setup();
       type('bkPhone', '+971501234567');
       vi.advanceTimersByTime(2000);
+      type('bkName', 'Sara');
       send();
       await Promise.resolve();
       const keys = calls.map((c) => c.body.idempotency_key);
@@ -130,6 +194,7 @@ describe('offer page quiz sends to the API', () => {
     vi.useFakeTimers();
     try {
       const noLive = setup({ config: { apiBase: 'https://api.test/api/v1', liveCapture: false } });
+      noLive.type('bkName', 'Sara');
       noLive.type('bkPhone', '+971501234567');
       vi.advanceTimersByTime(2000);
       expect(noLive.calls).toHaveLength(0); // no live capture ...
@@ -150,15 +215,18 @@ describe('offer page quiz sends to the API', () => {
 });
 
 describe('the offer page', () => {
-  it('has the optional name and phone inside the scrolling area of the last step, and loads the script after the tracking script', () => {
+  it('has the name and phone inside the scrolling area of the last step, and loads the script after the tracking script', () => {
     expect(PAGE).toContain('id="bkName"');
     expect(PAGE).toContain('id="bkPhone"');
     expect(PAGE).toMatch(/<div class="bkq-scroll">\s*<div class="bkq-contact">[\s\S]*?id="bkPhone"[\s\S]*?id="bkMsg"[\s\S]*?<\/section>/);
     expect(PAGE.indexOf('assets/js/tracking.js')).toBeGreaterThan(-1);
     expect(PAGE.indexOf('assets/js/offer.js')).toBeGreaterThan(PAGE.indexOf('assets/js/tracking.js'));
   });
-  it('says the details are optional and links to the privacy policy', () => {
-    expect(PAGE).toContain('placeholder="Phone number (optional)"');
-    expect(PAGE).toMatch(/Optional\. We keep your answers and number only to follow up on this request\. <a href="\.\.\/privacy\.html">Privacy policy<\/a>/);
+  it('marks the name and phone as required, has the message box, and links to the privacy policy', () => {
+    expect(PAGE).toMatch(/id="bkName"[^>]*placeholder="Your name" aria-label="Your name, required" required aria-required="true"/);
+    expect(PAGE).toMatch(/id="bkPhone"[^>]*placeholder="Phone number" aria-label="Phone number, required" required aria-required="true"/);
+    expect(PAGE).not.toMatch(/aria-label="(Your name|Phone number), optional"|Optional\. We keep your answers/);
+    expect(PAGE).toContain('id="bkErr" role="alert" hidden');
+    expect(PAGE).toMatch(/Your name and phone number are needed so we can confirm your booking\. We keep your answers and number only to follow up on this request\. <a href="\.\.\/privacy\.html">Privacy policy<\/a>/);
   });
 });
