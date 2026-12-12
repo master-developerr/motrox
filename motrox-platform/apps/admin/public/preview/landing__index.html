@@ -1139,6 +1139,10 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 @media (max-width:900px){.bkq-contact{grid-template-columns:1fr}}
 .bkq-fine{margin:0 2px;font-size:13px;line-height:18px;color:rgba(255,255,255,.6)}
 .bkq-fine a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.bkq-err{grid-column:1/-1;margin:0 2px;font-size:14px;line-height:20px;color:#ff9aa1}
+.bkq-err[hidden]{display:none}
+.bk-in[aria-invalid="true"]{border-color:#ff7a84}
+.bkq-send[aria-disabled="true"]{opacity:.55}
 </style><style>/* v37 workshop photos */
 #workshop .frame .art{background:#0e0e0f}
 #workshop .frame .art::after{display:none}
@@ -1539,9 +1543,10 @@ body{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
             <h3 id="bkq3" tabindex="-1"><mx-t data-k="p:landing/index.html:t:b6f4d1d5d7:0">Your message is ready.</mx-t></h3><p class="bkq-sub"><mx-t data-k="p:landing/index.html:t:55d11d482f:0">Check it, then send it on WhatsApp.</mx-t></p>
             <div class="bkq-scroll">
               <div class="bkq-contact">
-                <input class="bk-in" id="bkName" name="name" type="text" autocomplete="name" maxlength="80" placeholder="Your name (optional)" aria-label="Your name, optional">
-                <input class="bk-in" id="bkPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Phone number (optional)" aria-label="Phone number, optional">
-                <p class="bkq-fine"><mx-t data-k="p:landing/index.html:t:5b1d07f3e9:0">Optional. We keep your answers and number only to follow up on this request. </mx-t><a href="../privacy.html"><mx-t data-k="p:landing/index.html:t:7ceacdcaab:0">Privacy policy</mx-t></a></p>
+                <input class="bk-in" id="bkName" name="name" type="text" autocomplete="name" maxlength="80" placeholder="Your name" aria-label="Your name, required" required aria-required="true">
+                <input class="bk-in" id="bkPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="Phone number" aria-label="Phone number, required" required aria-required="true">
+                <p class="bkq-err" id="bkErr" role="alert" hidden></p>
+                <p class="bkq-fine"><mx-t data-k="p:landing/index.html:t:6d743b6aa1:0">Your name and phone number are needed so we can confirm your booking. We keep your answers and number only to follow up on this request. </mx-t><a href="../privacy.html"><mx-t data-k="p:landing/index.html:t:7ceacdcaab:0">Privacy policy</mx-t></a></p>
               </div>
               <div class="bkp" aria-live="polite">
                 <div class="bkp-h"><span class="bkp-av"><svg aria-hidden="true"><use href="#i-wa"/></svg></span><span><b><mx-t data-k="p:landing/index.html:t:d82ea444b8:0">Motrox Automotive</mx-t></b><small><mx-t data-k="p:landing/index.html:t:b5722a8576:1">+971 58 588 2654</mx-t></small></span></div>
