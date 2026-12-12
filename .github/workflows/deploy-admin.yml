@@ -9,7 +9,8 @@ name: Deploy admin
 # folder's settings and password, so an admin run can never write to the public website's folder (and the other way round).
 # Environment "admin" variables: HOSTINGER_PROTOCOL, HOSTINGER_HOST, HOSTINGER_HOST_IP, HOSTINGER_PORT, HOSTINGER_USER,
 #   HOSTINGER_REMOTE_DIR (domains/motroxauto.ae/public_html/admin), SITE_URL (https://admin.motroxauto.ae),
-#   VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY (both public), VITE_SITE_BASE (https://www.motroxauto.ae);
+#   VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY (both public), VITE_SITE_BASE (https://www.motroxauto.ae),
+#   VITE_GOOGLE_CLIENT_ID (public; optional: without it the admin keeps the standard Google redirect sign-in);
 #   secret HOSTINGER_PASSWORD.
 
 on:
@@ -51,6 +52,7 @@ jobs:
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       VITE_SITE_BASE: ${{ vars.VITE_SITE_BASE }}
+      VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

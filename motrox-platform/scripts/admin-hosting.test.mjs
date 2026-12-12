@@ -28,7 +28,7 @@ const EXPECTED_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
   'X-Robots-Tag': 'noindex, nofollow, noarchive',
-  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups', // Google's sign-in popup needs this; "same-origin" would cut the popup off from the page
 };
 
 describe('admin server rules (hosting/admin.htaccess)', () => {
@@ -40,15 +40,17 @@ describe('admin server rules (hosting/admin.htaccess)', () => {
     expect(ADMIN.toLowerCase()).not.toContain('vercel');
   });
 
-  it('keeps the policy tight: scripts only from itself, connections only to Supabase and its own Worker, no wildcards', () => {
+  it('keeps the policy tight: scripts only from itself and Google\'s one sign-in script, connections only to Supabase, its own Worker and Google sign-in, no wildcards', () => {
     const csp = headers(ADMIN)['Content-Security-Policy'];
     const part = (name) => csp.split(';').map((s) => s.trim()).find((s) => s.startsWith(name)).split(/\s+/).slice(1);
-    expect(part('script-src')).toEqual(["'self'"]);
+    expect(part('script-src')).toEqual(["'self'", 'https://accounts.google.com/gsi/client']); // the Google sign-in button, one exact file
+    expect(part('frame-src')).toEqual(["'self'", 'https://accounts.google.com/gsi/']); // the page preview (own pages) and the Google button's own frame; nothing else may be framed
     const connect = part('connect-src');
     const https = connect.find((s) => /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(s));
     expect(https).toBeTruthy();
     expect(connect).toContain(https.replace('https://', 'wss://')); // live updates use a WebSocket
-    expect(connect.filter((s) => s !== "'self'" && !/\.supabase\.co$/.test(s))).toEqual(['https://motrox-api.motrox-api.workers.dev']);
+    expect(connect.filter((s) => s !== "'self'" && !/\.supabase\.co$/.test(s))).toEqual(['https://motrox-api.motrox-api.workers.dev', 'https://accounts.google.com/gsi/']);
+    expect(part('style-src')).toContain('https://accounts.google.com/gsi/style'); // the Google button's own style file
     for (const name of ['style-src', 'img-src', 'font-src']) {
       expect(part(name), name).toContain('https://www.motroxauto.ae');
       expect(part(name).filter((s) => s === '*' || s === 'https:' || s === 'http:'), name).toEqual([]);

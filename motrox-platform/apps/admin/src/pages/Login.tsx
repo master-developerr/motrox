@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { AuthShell, FormError } from '../components/AuthShell';
 import { Guard } from '../components/Guard';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
+import { loadGsi, makeNonce } from '../lib/googleSignIn';
 import { clearLinkError, readLinkError } from '../lib/invite';
 import { supabase } from '../lib/supabase';
 import { invalidateGate } from '../providers/identity';
@@ -35,9 +36,56 @@ function GoogleMark() {
   );
 }
 
+// Google's own button, shown on this page (no trip through the Supabase address). If Google's script is blocked or fails,
+// onUnavailable() is called and the page falls back to the standard redirect button below.
+function GoogleIdButton({
+  clientId,
+  disabled,
+  onToken,
+  onUnavailable,
+}: {
+  clientId: string;
+  disabled: boolean;
+  onToken: (token: string, nonce: string) => void;
+  onUnavailable: () => void;
+}) {
+  const holder = useRef<HTMLDivElement>(null);
+  const handlers = useRef({ onToken, onUnavailable });
+  handlers.current = { onToken, onUnavailable };
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [api, nonce] = await Promise.all([loadGsi(), makeNonce()]);
+        if (cancelled || !holder.current) return;
+        api.initialize({
+          client_id: clientId,
+          nonce: nonce.hashed,
+          ux_mode: 'popup',
+          auto_select: false,
+          callback: (r) => {
+            if (r.credential) handlers.current.onToken(r.credential, nonce.raw);
+          },
+        });
+        const width = Math.min(400, Math.max(200, Math.round(holder.current.getBoundingClientRect().width) || 320));
+        api.renderButton(holder.current, { type: 'standard', theme: 'outline', size: 'large', text: 'continue_with', shape: 'rectangular', width, logo_alignment: 'left' });
+      } catch {
+        if (!cancelled) handlers.current.onUnavailable();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
+  return <div ref={holder} className={disabled ? 'pointer-events-none flex min-h-[44px] justify-center opacity-60' : 'flex min-h-[44px] justify-center'} aria-label="Continue with Google" />;
+}
+
 function LoginForm() {
   const navigate = useNavigate();
   const googleEnabled = useGoogleEnabled();
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || '';
+  const [gsiFailed, setGsiFailed] = useState(false);
+  const useOwnButton = googleEnabled && googleClientId !== '' && !gsiFailed;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(readLinkError);
@@ -53,6 +101,21 @@ function LoginForm() {
     if (signInError) {
       // Same message for every failure, so the form never reveals which emails exist.
       setError('Email or password is incorrect.');
+      setBusy(false);
+      return;
+    }
+    navigate('/', { replace: true });
+  }
+
+  async function googleToken(token: string, nonce: string) {
+    setBusy(true);
+    setError(null);
+    clearLinkError();
+    const { error: idError } = await supabase.auth.signInWithIdToken({ provider: 'google', token, nonce });
+    invalidateGate();
+    if (idError) {
+      setError('Google sign-in did not work. Try again, or use the standard Google sign-in below.');
+      setGsiFailed(true); // show the standard redirect button as a second way in
       setBusy(false);
       return;
     }
@@ -77,9 +140,13 @@ function LoginForm() {
       <div className="space-y-5">
         {googleEnabled ? (
           <>
-            <Button type="button" variant="outline" className="w-full gap-3" onClick={google} disabled={busy}>
-              <GoogleMark /> Continue with Google
-            </Button>
+            {useOwnButton ? (
+              <GoogleIdButton clientId={googleClientId} disabled={busy} onToken={googleToken} onUnavailable={() => setGsiFailed(true)} />
+            ) : (
+              <Button type="button" variant="outline" className="w-full gap-3" onClick={google} disabled={busy}>
+                <GoogleMark /> Continue with Google
+              </Button>
+            )}
             <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-alloy">
               <span className="h-px flex-1 bg-concrete" /> or <span className="h-px flex-1 bg-concrete" />
             </div>

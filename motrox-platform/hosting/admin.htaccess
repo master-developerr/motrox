@@ -49,14 +49,14 @@ AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript appl
 
 <IfModule mod_headers.c>
 # The eight security headers. "set" replaces anything the website's rules above this folder already set.
-Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://www.motroxauto.ae; img-src 'self' data: https://www.motroxauto.ae https://motrox-api.motrox-api.workers.dev; media-src 'self' https://motrox-api.motrox-api.workers.dev; font-src 'self' https://www.motroxauto.ae; connect-src 'self' https://gfiwhndaaepcvmpvvwcr.supabase.co wss://gfiwhndaaepcvmpvvwcr.supabase.co https://motrox-api.motrox-api.workers.dev; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src 'self' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://www.motroxauto.ae https://accounts.google.com/gsi/style; img-src 'self' data: https://www.motroxauto.ae https://motrox-api.motrox-api.workers.dev; media-src 'self' https://motrox-api.motrox-api.workers.dev; font-src 'self' https://www.motroxauto.ae; connect-src 'self' https://gfiwhndaaepcvmpvvwcr.supabase.co wss://gfiwhndaaepcvmpvvwcr.supabase.co https://motrox-api.motrox-api.workers.dev https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 Header always set X-Content-Type-Options "nosniff"
 Header always set X-Frame-Options "DENY"
 Header always set Referrer-Policy "no-referrer"
 Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains"
 Header always set X-Robots-Tag "noindex, nofollow, noarchive"
-Header always set Cross-Origin-Opener-Policy "same-origin"
+Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
 
 # The app's scripts, styles and pictures are checked again on every visit (a fast 304 when nothing changed), so a deploy shows at
 # once. The page that loads them (index.html) and the fingerprint of the deploy must never come from a cache, or staff would
