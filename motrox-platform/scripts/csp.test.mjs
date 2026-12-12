@@ -28,12 +28,12 @@ describe('admin Content-Security-Policy', () => {
       expect(part(name)).toEqual(expect.arrayContaining(["'self'", 'https://www.motroxauto.ae']));
       expect(part(name).filter((s) => s === '*' || s === 'https:' || s === 'http:')).toEqual([]);
     }
-    expect(part('script-src')).toEqual(["'self'"]); // the preview never runs the website's scripts
+    expect(part('script-src')).toEqual(["'self'", 'https://accounts.google.com/gsi/client']); // the preview never runs the website's scripts; the only outside script is Google's sign-in button
   });
 
   it('does not open connections to anywhere else', () => {
     const allowed = connectSrc.filter((s) => s !== "'self'" && !/\.supabase\.co$/.test(s));
-    // the only other place the admin talks to is its own Worker (photo and video uploads)
-    expect(allowed).toEqual(['https://motrox-api.motrox-api.workers.dev']);
+    // the only other places the admin talks to are its own Worker (photo and video uploads) and Google's sign-in button
+    expect(allowed).toEqual(['https://motrox-api.motrox-api.workers.dev', 'https://accounts.google.com/gsi/']);
   });
 });
