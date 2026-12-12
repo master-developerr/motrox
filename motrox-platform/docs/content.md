@@ -41,11 +41,13 @@ Content, then Reviews. Each review has the customer's name, an optional car, the
 
 ### Home page Google reviews widget (SociableKIT or Trustindex)
 
-The home page shows the Google reviews with an outside widget. At the top of the Reviews screen the card "Home page Google reviews widget" shows which one is on and has one button to switch to the other (and back). If SociableKIT stops showing (its free plan has a monthly view limit), press **Switch to Trustindex**.
+The home page shows the Google reviews with an outside widget. At the top of the Reviews screen the card "Home page Google reviews widget" shows which one is on and has one button to switch to the other. Only an **owner signed in with two-factor** can switch.
 
-- Only an **owner signed in with two-factor** can switch. The button saves the choice and **publishes** straight away (same as the Meta Pixel and Google Analytics screens), so the site is rebuilt in about 3 minutes. If other unpublished edits exist, the screen asks first, because publishing sends all of them live.
-- The choice is stored in `tracking_settings.reviews_widget` (migration 023) and written into `assets/js/config.js` (`reviewsWidget`) at build time. The two embed addresses are on the home page holder (`data-sk-src`, `data-ti-src`). The repository default is SociableKIT.
-- Both widgets load right after the page has loaded. The privacy page names both providers.
+- **To Trustindex: instant, no publishing.** The button saves the choice. The home page asks one public question when it loads and then loads only Trustindex, so SociableKIT is never loaded and counts no views. Trustindex is free with no view limit.
+- **Back to SociableKIT: publishes** (and rebuilds the website, about 3 minutes). A build that says Trustindex loads Trustindex without asking, so going back needs the rebuild. If other unpublished edits exist, the screen asks first, because publishing sends all of them live.
+- The choice is stored in `tracking_settings.reviews_widget` (migrations 023 and 024). The build writes it into `assets/js/config.js` (`reviewsWidget`). The public question is the database function `public_reviews_widget()`, called from the page with the public project key (`reviewsWidgetUrl` / `reviewsWidgetKey` in config.js). It returns one word and nothing else.
+- If the question gets no answer within 2.5 seconds (or fails), the page shows Trustindex.
+- The two embed addresses are on the home page holder (`data-sk-src`, `data-ti-src`). Both widgets load right after the page has loaded. The privacy page names both providers and Supabase.
 - The landing page uses fixed review cards and is not affected.
 
 ## Who can do what

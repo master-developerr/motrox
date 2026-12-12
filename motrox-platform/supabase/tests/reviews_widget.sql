@@ -39,6 +39,9 @@ exception when insufficient_privilege then
 end $$;
 grant execute on function public.t_check(text, boolean), public.t_error(text), public.t_denied(text) to public;
 
+create table public.t_before as select meta_pixel_id, meta_enabled, ga_measurement_id, ga_enabled from public.tracking_settings where id = 1;
+alter table public.t_before disable row level security;
+grant select on public.t_before to public;
 update public.tracking_settings set reviews_widget = 'sociablekit' where id = 1;
 
 -- an owner switches the widget ------------------------------------------------------------------------------------------------------------
@@ -56,7 +59,7 @@ select public.t_check('anything else, empty or pasted code is refused',
   and public.t_error($$select public.set_reviews_widget('trustindex''); drop table x;--')$$) = 'bad_widget'
   and public.t_error($$select public.set_reviews_widget('<script>')$$) = 'bad_widget');
 select public.t_check('the Meta Pixel and Analytics settings are not touched by it',
-  (select meta_pixel_id is null and not meta_enabled and ga_measurement_id is null and not ga_enabled from public.tracking_settings));
+  (select (s.meta_pixel_id, s.meta_enabled, s.ga_measurement_id, s.ga_enabled) is not distinct from (b.meta_pixel_id, b.meta_enabled, b.ga_measurement_id, b.ga_enabled) from public.tracking_settings s, public.t_before b));
 select public.t_check('the change is in the activity log', exists (select 1 from public.audit_logs where table_name = 'tracking_settings' and action = 'UPDATE'));
 reset role;
 
@@ -77,6 +80,21 @@ update public.tracking_settings set reviews_widget = 'trustindex' where id = 1;
 set local role service_role;
 select public.t_check('the website build is given the choice with the newest release', (select (out_snapshot -> 'tracking' ->> 'reviews_widget') = 'trustindex' from public.get_latest_release()));
 select public.t_check('...next to the Meta and Analytics settings, which are still there', (select (out_snapshot -> 'tracking') ? 'meta_enabled' and (out_snapshot -> 'tracking') ? 'ga_enabled' from public.get_latest_release()));
+reset role;
+
+-- migration 024: the home page reads the choice -------------------------------------------------------------------------------------------
+update public.tracking_settings set reviews_widget = 'sociablekit' where id = 1;
+set local role anon;
+select public.t_check('a visitor can read the one word', public.public_reviews_widget() = 'sociablekit');
+select public.t_check('...but still cannot read the settings table', public.t_denied('select * from public.tracking_settings'));
+reset role;
+update public.tracking_settings set reviews_widget = 'trustindex' where id = 1;
+set local role anon;
+select public.t_check('a visitor sees Trustindex once it is chosen', public.public_reviews_widget() = 'trustindex');
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000c2","role":"authenticated","aal":"aal1"}', true);
+select public.t_check('a signed-in person can read the word too', public.public_reviews_widget() = 'trustindex');
 reset role;
 
 select name, ok from public.t_results order by 1;
