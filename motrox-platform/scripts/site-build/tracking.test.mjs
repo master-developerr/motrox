@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { applyRelease, listFiles } from './apply.mjs';
 import { BASELINE } from './settings.mjs';
 import { copySite } from './site-files.mjs';
-import { applyAnalytics, applyTracking, parseAnalytics, parseTracking } from './tracking.mjs';
+import { applyAnalytics, applyReviewsWidget, applyTracking, parseAnalytics, parseReviewsWidget, parseTracking } from './tracking.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const made = [];
@@ -171,6 +171,79 @@ describe('a release with Google Analytics on', () => {
     expect(res.changed).toBe(false);
     for (const rel of listFiles(out)) expect(fs.readFileSync(path.join(out, rel)).equals(fs.readFileSync(path.join(ROOT, rel))), `${rel} differs`).toBe(true);
     expect(() => applyRelease(siteCopy(), release({ ...GA_ON, ga_measurement_id: "G-X');alert(1)//" }))).toThrow(/measurement id/);
+  });
+});
+
+describe('parseReviewsWidget', () => {
+  it('no choice, or SociableKIT (the default), means no change', () => {
+    expect(parseReviewsWidget(undefined)).toBeNull();
+    expect(parseReviewsWidget(null)).toBeNull();
+    expect(parseReviewsWidget({})).toBeNull();
+    expect(parseReviewsWidget({ reviews_widget: 'sociablekit' })).toBeNull();
+  });
+  it('Trustindex is passed on', () => {
+    expect(parseReviewsWidget({ reviews_widget: 'trustindex' })).toBe('trustindex');
+  });
+  it('anything else stops the build', () => {
+    expect(() => parseReviewsWidget({ reviews_widget: 'elfsight' })).toThrow(/sociablekit or trustindex/);
+    expect(() => parseReviewsWidget({ reviews_widget: 1 })).toThrow(/sociablekit or trustindex/);
+    expect(() => parseReviewsWidget('x')).toThrow(/not an object/);
+  });
+});
+
+describe('applyReviewsWidget', () => {
+  const text = readConfig();
+  it('starts on SociableKIT in the repository', () => {
+    expect(text).toContain("reviewsWidget: 'sociablekit'");
+  });
+  it('changes only the widget word', () => {
+    const out = applyReviewsWidget(text, 'trustindex');
+    expect(out).toContain("reviewsWidget: 'trustindex'");
+    expect(out.replace("reviewsWidget: 'trustindex'", "reviewsWidget: 'sociablekit'")).toBe(text);
+  });
+  it('none leaves the text as it is', () => {
+    expect(applyReviewsWidget(text, null)).toBe(text);
+  });
+  it('refuses when the line is missing or doubled', () => {
+    expect(() => applyReviewsWidget(text.replace(/reviewsWidget: '[a-z]+',/, ''), 'trustindex')).toThrow(/reviews widget line/);
+    expect(() => applyReviewsWidget(text + "\n// reviewsWidget: 'sociablekit'", 'trustindex')).toThrow(/reviews widget line/);
+  });
+});
+
+describe('a release with the Trustindex widget chosen', () => {
+  const NONE = { meta_pixel_id: null, meta_enabled: false, meta_wait_consent: false };
+  it('writes the choice into config.js, keeps it valid JavaScript and touches nothing else on the site', () => {
+    const out = siteCopy();
+    const res = applyRelease(out, release({ ...NONE, reviews_widget: 'trustindex' }));
+    expect(res.changed).toBe(true);
+    const cfg = fs.readFileSync(path.join(out, CONFIG), 'utf8');
+    const w = {};
+    new Function('window', cfg)(w);
+    expect(w.MOTROX_CONFIG.reviewsWidget).toBe('trustindex');
+    for (const rel of listFiles(out)) {
+      if (rel === CONFIG) continue;
+      expect(fs.readFileSync(path.join(out, rel)).equals(fs.readFileSync(path.join(ROOT, rel))), `${rel} differs`).toBe(true);
+    }
+  });
+  it('SociableKIT chosen (or a release from before the switch existed) leaves every file as in the repository', () => {
+    for (const tracking of [{ ...NONE, reviews_widget: 'sociablekit' }, NONE]) {
+      const out = siteCopy();
+      const res = applyRelease(out, release(tracking));
+      expect(res.changed).toBe(false);
+      for (const rel of listFiles(out)) expect(fs.readFileSync(path.join(out, rel)).equals(fs.readFileSync(path.join(ROOT, rel))), `${rel} differs`).toBe(true);
+    }
+  });
+  it('works together with the Meta Pixel and Google Analytics', () => {
+    const out = siteCopy();
+    applyRelease(out, release({ ...ON, ...GA_ON, reviews_widget: 'trustindex' }));
+    const w = {};
+    new Function('window', fs.readFileSync(path.join(out, CONFIG), 'utf8'))(w);
+    expect(w.MOTROX_CONFIG.reviewsWidget).toBe('trustindex');
+    expect(w.MOTROX_CONFIG.tracking.metaPixelId).toBe('1234567890123456');
+    expect(w.MOTROX_CONFIG.tracking.gaId).toBe('G-ABC123XYZ9');
+  });
+  it('a bad value stops the build', () => {
+    expect(() => applyRelease(siteCopy(), release({ ...NONE, reviews_widget: 'x' }))).toThrow(/sociablekit or trustindex/);
   });
 });
 

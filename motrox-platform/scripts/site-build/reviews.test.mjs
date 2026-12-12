@@ -73,6 +73,17 @@ describe('the Google reviews widget on the home page', () => {
     expect(block).toContain("addEventListener('load'");
     expect(block).not.toContain('IntersectionObserver');
   });
+  it('can show Trustindex instead: the holder carries both embed addresses and the loader follows the config choice', () => {
+    expect(homeLive).toContain('data-ti-src="https://cdn.trustindex.io/loader.js?a9852ac87e956779de66ef7a83e"');
+    expect(homeLive).not.toMatch(/<script[^>]+trustindex/); // also never a plain script tag
+    const cfg = read('assets/js/config.js');
+    expect(cfg).toContain("reviewsWidget: 'sociablekit'"); // the repository default; the admin switch changes it at build time
+    const js = read('assets/js/site.js');
+    const block = js.slice(js.indexOf("getElementById('revWidget')"), js.indexOf('.sk_branding'));
+    expect(block).toContain("CFG.reviewsWidget==='trustindex'");
+    expect(block).toContain("getAttribute('data-ti-src')");
+    expect(block).toContain("d.readyState==='complete'"); // Trustindex also waits for the page load
+  });
   it('hides the vendor credit line with a watcher, because the vendor forces it visible inline', () => {
     const js = read('assets/js/site.js');
     expect(js).toContain('.sk_branding');

@@ -53,3 +53,27 @@ export function applyAnalytics(configText, analytics) {
   }
   return configText.replace(GA_ID_LINE, `$1${analytics.measurementId}$2`).replace(GA_WAIT_LINE, `$1${analytics.waitConsent}`);
 }
+
+// Which Google reviews widget the home page shows (same pipeline): the admin keeps one word, 'sociablekit' or 'trustindex'.
+// SociableKIT is the default already written in config.js, so only a switch to Trustindex changes anything.
+export const REVIEW_WIDGETS = Object.freeze(['sociablekit', 'trustindex']);
+const WIDGET_LINE = /(reviewsWidget:\s*')(sociablekit|trustindex)(')/;
+
+/** Checks the reviews widget choice in a release. Returns 'trustindex' when that is chosen, or null for "leave config.js as it is". */
+export function parseReviewsWidget(raw) {
+  if (raw === undefined || raw === null) return null;
+  const bad = (why) => new Error(`The tracking settings in the release are not valid (${why}), so nothing was published.`);
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw bad('not an object');
+  if (raw.reviews_widget === undefined || raw.reviews_widget === null) return null;
+  if (!REVIEW_WIDGETS.includes(raw.reviews_widget)) throw bad('the reviews widget must be sociablekit or trustindex');
+  return raw.reviews_widget === 'trustindex' ? 'trustindex' : null;
+}
+
+/** Writes the choice into config.js. Throws if the line is not there exactly once, so a switch is never half-installed. */
+export function applyReviewsWidget(configText, widget) {
+  if (!widget) return configText;
+  if (configText.split(/reviewsWidget:/).length !== 2 || !WIDGET_LINE.test(configText)) {
+    throw new Error('assets/js/config.js no longer has its reviews widget line, so nothing was published.');
+  }
+  return configText.replace(WIDGET_LINE, `$1${widget}$3`);
+}

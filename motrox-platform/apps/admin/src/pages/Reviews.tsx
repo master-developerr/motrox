@@ -10,6 +10,7 @@ import { Label } from '../components/ui/label';
 import { Badge } from '../components/ui/select';
 import { Textarea } from '../components/ui/textarea';
 import { loadUploaded, mediaUrl, smallestImage } from '../lib/media';
+import { asWidget, otherWidget, widgetErrorMessage, WIDGET_NAMES, type ReviewsWidget } from '../lib/reviewsWidget';
 import {
   checkReview, cleanDraft, draftOf, emptyDraft, isLive, LIMITS, monthYear, moveId, notShownReason, ratingProblem, reviewErrorMessage, SOURCES, starsText, whereText,
   type FieldErrors, type Review, type ReviewDraft,
@@ -187,6 +188,78 @@ function RatingCard({ rating, count, onSave, busy }: { rating: number | null; co
   );
 }
 
+// One click to move the home page's Google reviews from SociableKIT to Trustindex (and back). It saves the choice and publishes,
+// so the website is rebuilt within a few minutes. Same rules as the Meta Pixel and Google Analytics screens: owners with two-factor only.
+function WidgetCard() {
+  const [state, setState] = useState<'loading' | 'unavailable' | 'ready'>('loading');
+  const [current, setCurrent] = useState<ReviewsWidget>('sociablekit');
+  const [waiting, setWaiting] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [s, c] = await Promise.all([supabase.from('tracking_settings').select('reviews_widget').single(), supabase.rpc('content_has_changes')]);
+    if (s.error || !s.data) return setState('unavailable');
+    setCurrent(asWidget((s.data as { reviews_widget?: unknown }).reviews_widget));
+    setWaiting(c.data === true);
+    setState('ready');
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const next = otherWidget(current);
+
+  async function switchNow() {
+    setBusy(true); setError(null); setMessage(null); setConfirm(false);
+    const saved = await supabase.rpc('set_reviews_widget', { p_widget: next });
+    if (saved.error) {
+      setBusy(false);
+      return setError(widgetErrorMessage(saved.error.message, 'save'));
+    }
+    const published = await supabase.rpc('publish_release', { p_note: `Reviews widget: ${WIDGET_NAMES[next]}` });
+    if (published.error) {
+      setBusy(false);
+      await load();
+      return setError(widgetErrorMessage(published.error.message, 'publish'));
+    }
+    setMessage(`Switched to ${WIDGET_NAMES[next]} and published. The website is rebuilt in about 3 minutes; then the home page shows the ${WIDGET_NAMES[next]} reviews.`);
+    setBusy(false);
+    await load();
+  }
+
+  if (state === 'loading') return null;
+  if (state === 'unavailable') {
+    return <p className="rounded-xl border border-concrete bg-paper px-4 py-3 text-sm">The reviews widget switch is not available. Only an owner signed in with two-factor can use it, and it needs the latest database update.</p>;
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Home page Google reviews widget</CardTitle>
+        <CardDescription>
+          The home page shows your Google reviews with <b>{WIDGET_NAMES[current]}</b> right now. If it stops showing (for example when its free views run out), switch to <b>{WIDGET_NAMES[next]}</b> with one click, and back again the same way.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <FormError message={error} />
+        {message ? <p className="text-sm font-medium text-emerald-800" role="status">{message}</p> : null}
+        {confirm ? (
+          <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm" role="alert">
+            <p>There are other changes saved as drafts (text, photos, reviews or blog). Publishing puts <b>all of them</b> on the website too. Switch anyway?</p>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={busy} onClick={switchNow}>Yes, switch to {WIDGET_NAMES[next]} and publish</Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          <Button disabled={busy} onClick={() => (waiting ? setConfirm(true) : void switchNow())}>{busy ? 'Switching…' : `Switch to ${WIDGET_NAMES[next]}`}</Button>
+        )}
+        <p className="text-sm text-gunmetal">Both widgets show the same Google reviews, each in its own look. The change goes live after the website is rebuilt, about 3 minutes.</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 function ReviewsContent() {
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [rating, setRating] = useState<{ google_rating: number | null; google_review_count: number | null }>({ google_rating: null, google_review_count: null });
@@ -240,6 +313,7 @@ function ReviewsContent() {
         </div>
         {editing === null && (reviews?.length ?? 0) < LIMITS.reviews ? <Button onClick={() => { setEditing('new'); setNote(null); }}>Add a review</Button> : null}
       </div>
+      <WidgetCard />
       <FormError message={error} />
       {note ? <p className="text-sm font-medium text-emerald-800" role="status">{note} It goes on the website when an owner publishes on the <Link to="/content" className="underline">Content</Link> screen.</p> : null}
 
