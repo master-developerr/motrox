@@ -39,6 +39,15 @@ Content, then Reviews. Each review has the customer's name, an optional car, the
 - Up to 24 reviews. Everything is a draft until an owner publishes; Restore brings the reviews back to how they were in that release.
 - Photos are uploaded like any other photo (resized in the browser, checked by the Worker) and copied into the site at build.
 
+### Home page Google reviews widget (SociableKIT or Trustindex)
+
+The home page shows the Google reviews with an outside widget. At the top of the Reviews screen the card "Home page Google reviews widget" shows which one is on and has one button to switch to the other (and back). If SociableKIT stops showing (its free plan has a monthly view limit), press **Switch to Trustindex**.
+
+- Only an **owner signed in with two-factor** can switch. The button saves the choice and **publishes** straight away (same as the Meta Pixel and Google Analytics screens), so the site is rebuilt in about 3 minutes. If other unpublished edits exist, the screen asks first, because publishing sends all of them live.
+- The choice is stored in `tracking_settings.reviews_widget` (migration 023) and written into `assets/js/config.js` (`reviewsWidget`) at build time. The two embed addresses are on the home page holder (`data-sk-src`, `data-ti-src`). The repository default is SociableKIT.
+- Both widgets load right after the page has loaded. The privacy page names both providers.
+- The landing page uses fixed review cards and is not affected.
+
 ## Who can do what
 
 | | Staff | Owner |

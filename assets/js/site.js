@@ -866,8 +866,18 @@
   /* Google reviews widget (SociableKIT): load its script as soon as the page has loaded */
   (function(){
     var box=d.getElementById('revWidget'); if(!box) return;
-    var src=box.getAttribute('data-sk-src'), done=false;
-    function load(){ if(done) return; done=true; var s=d.createElement('script'); s.src=src; s.async=true; d.body.appendChild(s); }
+    var src=box.getAttribute('data-sk-src'), tiSrc=box.getAttribute('data-ti-src'), done=false;
+    /* Which widget to show comes from the admin (Reviews, one click) through the website settings: SociableKIT unless Trustindex was chosen. */
+    var useTi=(CFG.reviewsWidget==='trustindex'&&!!tiSrc);
+    function load(){
+      if(done) return; done=true;
+      var s=d.createElement('script'); s.async=true;
+      if(useTi){
+        /* Trustindex draws its reviews where its script sits, so the script goes inside the holder, and the SociableKIT placeholder is removed. */
+        var ph=box.querySelector('.sk-ww-google-reviews'); if(ph&&ph.parentNode) ph.parentNode.removeChild(ph);
+        s.src=tiSrc; s.defer=true; box.appendChild(s);
+      } else { s.src=src; d.body.appendChild(s); }
+    }
     /* Load the reviews right after the page itself has loaded, not when the visitor scrolls to them, so they are already drawn on arrival. Waiting for the load event keeps the first screen fast. */
     if(d.readyState==='complete') load();
     else window.addEventListener('load',function(){ setTimeout(load,0); });

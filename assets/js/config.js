@@ -7,6 +7,8 @@ window.MOTROX_CONFIG = {
   /* Save what a visitor has typed (phone or email, plus the rest) as they type, even if they never press send.
      Set to false to switch it off. The privacy policy must say this is done (see FINAL BUILD PLAN, Phase 9b). */
   liveCapture: true,
+  /* Which Google reviews widget the home page shows: 'sociablekit' or 'trustindex'. Switched from the admin (Reviews, one click): the website build writes this line. */
+  reviewsWidget: 'sociablekit',
   /* Visitor measurement (assets/js/tracking.js). Everything here is public. A tool with an empty id is simply off.
      Nothing loads until the visitor presses Accept on the cookie choice. */
   tracking: {
