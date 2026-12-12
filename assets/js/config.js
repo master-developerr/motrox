@@ -9,6 +9,10 @@ window.MOTROX_CONFIG = {
   liveCapture: true,
   /* Which Google reviews widget the home page shows: 'sociablekit' or 'trustindex'. Switched from the admin (Reviews, one click): the website build writes this line. */
   reviewsWidget: 'sociablekit',
+  /* While the built copy above still says 'sociablekit', the home page asks this public address which widget to show, so switching TO Trustindex in the admin is instant (no publishing).
+     Both values are public by design (the key can only run this one read-only question). If the question gets no answer, Trustindex is shown (it is free and counts no views). */
+  reviewsWidgetUrl: 'https://gfiwhndaaepcvmpvvwcr.supabase.co/rest/v1/rpc/public_reviews_widget',
+  reviewsWidgetKey: 'sb_publishable_w4RCroQGDkJ0kbMZmmtvKw__dDj4DsD',
   /* Visitor measurement (assets/js/tracking.js). Everything here is public. A tool with an empty id is simply off.
      Nothing loads until the visitor presses Accept on the cookie choice. */
   tracking: {

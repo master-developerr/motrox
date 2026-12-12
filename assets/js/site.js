@@ -867,16 +867,31 @@
   (function(){
     var box=d.getElementById('revWidget'); if(!box) return;
     var src=box.getAttribute('data-sk-src'), tiSrc=box.getAttribute('data-ti-src'), done=false;
-    /* Which widget to show comes from the admin (Reviews, one click) through the website settings: SociableKIT unless Trustindex was chosen. */
-    var useTi=(CFG.reviewsWidget==='trustindex'&&!!tiSrc);
+    /* Which widget to show comes from the admin (Reviews, one click). A build that says 'trustindex' loads Trustindex at once. While the build still says
+       'sociablekit', the page first asks one public address for the current choice, so a switch TO Trustindex is live without publishing, and SociableKIT is
+       never loaded (and never counts a view) once Trustindex is chosen. No answer in time means Trustindex (free, no view limit). */
+    function pick(cb){
+      if(!tiSrc) return cb(false);
+      if(CFG.reviewsWidget==='trustindex') return cb(true);
+      if(!CFG.reviewsWidgetUrl||!window.fetch) return cb(false);
+      var answered=false;
+      function end(ti){ if(answered) return; answered=true; clearTimeout(timer); cb(ti); }
+      var timer=setTimeout(function(){ end(true); },2500);
+      fetch(CFG.reviewsWidgetUrl,{method:'POST',headers:{apikey:CFG.reviewsWidgetKey||'','Content-Type':'application/json'},body:'{}',cache:'no-store'})
+        .then(function(r){ return r.ok?r.json():null; })
+        .then(function(v){ end(v!=='sociablekit'); })
+        .catch(function(){ end(true); });
+    }
     function load(){
       if(done) return; done=true;
-      var s=d.createElement('script'); s.async=true;
-      if(useTi){
-        /* Trustindex draws its reviews where its script sits, so the script goes inside the holder, and the SociableKIT placeholder is removed. */
-        var ph=box.querySelector('.sk-ww-google-reviews'); if(ph&&ph.parentNode) ph.parentNode.removeChild(ph);
-        s.src=tiSrc; s.defer=true; box.appendChild(s);
-      } else { s.src=src; d.body.appendChild(s); }
+      pick(function(useTi){
+        var s=d.createElement('script'); s.async=true;
+        if(useTi){
+          /* Trustindex draws its reviews where its script sits, so the script goes inside the holder, and the SociableKIT placeholder is removed. */
+          var ph=box.querySelector('.sk-ww-google-reviews'); if(ph&&ph.parentNode) ph.parentNode.removeChild(ph);
+          s.src=tiSrc; s.defer=true; box.appendChild(s);
+        } else { s.src=src; d.body.appendChild(s); }
+      });
     }
     /* Load the reviews right after the page itself has loaded, not when the visitor scrolls to them, so they are already drawn on arrival. Waiting for the load event keeps the first screen fast. */
     if(d.readyState==='complete') load();

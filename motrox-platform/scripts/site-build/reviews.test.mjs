@@ -84,6 +84,56 @@ describe('the Google reviews widget on the home page', () => {
     expect(block).toContain("getAttribute('data-ti-src')");
     expect(block).toContain("d.readyState==='complete'"); // Trustindex also waits for the page load
   });
+  describe('which widget loads (the loader itself, run with stand-in page objects)', () => {
+    const js = read('assets/js/site.js');
+    const body = js.slice(js.indexOf("    var src=box.getAttribute('data-sk-src')"), js.indexOf('    /* Load the reviews right after the page itself has loaded'));
+    // Runs the real loader code. Returns what was loaded (which script address, where), and whether the settings question was asked.
+    async function run(cfg, fetchImpl, wait = 30) {
+      const loaded = [];
+      const placeholder = { parentNode: { removeChild: () => loaded.push('placeholder removed') } };
+      const attrs = { 'data-sk-src': 'https://sk.example/widget.js', 'data-ti-src': 'https://ti.example/loader.js' };
+      const box = { getAttribute: (n) => attrs[n], querySelector: () => placeholder, appendChild: (s) => loaded.push('ti:' + s.src) };
+      const d = { createElement: () => ({}), body: { appendChild: (s) => loaded.push('sk:' + s.src) } };
+      const calls = [];
+      const win = fetchImpl ? { fetch: (...a) => { calls.push(a); return fetchImpl(...a); } } : {};
+      const start = new Function('box', 'd', 'CFG', 'window', 'fetch', 'setTimeout', 'clearTimeout', body + '\nreturn load;');
+      const load = start(box, d, cfg, win, win.fetch, setTimeout, clearTimeout);
+      load();
+      await new Promise((r) => setTimeout(r, wait));
+      return { loaded, calls };
+    }
+    const ok = (word) => () => Promise.resolve({ ok: true, json: () => Promise.resolve(word) });
+    const URLS = { reviewsWidgetUrl: 'https://db.example/rpc/public_reviews_widget', reviewsWidgetKey: 'pk' };
+
+    it('a build that says Trustindex loads Trustindex at once and never asks, never loads SociableKIT', async () => {
+      const r = await run({ reviewsWidget: 'trustindex', ...URLS }, ok('sociablekit'));
+      expect(r.loaded).toEqual(['placeholder removed', 'ti:https://ti.example/loader.js']);
+      expect(r.calls.length).toBe(0);
+    });
+    it('a build that says SociableKIT asks once; SociableKIT answers: SociableKIT loads, Trustindex does not', async () => {
+      const r = await run({ reviewsWidget: 'sociablekit', ...URLS }, ok('sociablekit'));
+      expect(r.loaded).toEqual(['sk:https://sk.example/widget.js']);
+      expect(r.calls.length).toBe(1);
+      expect(r.calls[0][0]).toBe(URLS.reviewsWidgetUrl);
+      expect(r.calls[0][1].headers.apikey).toBe('pk');
+    });
+    it('Trustindex answers (the admin switched it, no publishing): only Trustindex loads, SociableKIT never does', async () => {
+      const r = await run({ reviewsWidget: 'sociablekit', ...URLS }, ok('trustindex'));
+      expect(r.loaded).toEqual(['placeholder removed', 'ti:https://ti.example/loader.js']);
+      expect(r.loaded.some((x) => x.startsWith('sk:'))).toBe(false);
+    });
+    it('an error, a refusal or an odd answer means Trustindex (free, no view count), never SociableKIT', async () => {
+      for (const f of [() => Promise.reject(new Error('offline')), () => Promise.resolve({ ok: false, json: () => Promise.resolve(null) }), ok(null), ok('<script>')]) {
+        const r = await run({ reviewsWidget: 'sociablekit', ...URLS }, f);
+        expect(r.loaded.some((x) => x.startsWith('sk:'))).toBe(false);
+        expect(r.loaded).toContain('ti:https://ti.example/loader.js');
+      }
+    });
+    it('an answer that never comes means Trustindex after the wait', async () => {
+      const r = await run({ reviewsWidget: 'sociablekit', ...URLS }, () => new Promise(() => {}), 2800);
+      expect(r.loaded).toEqual(['placeholder removed', 'ti:https://ti.example/loader.js']);
+    }, 10000);
+  });
   it('hides the vendor credit line with a watcher, because the vendor forces it visible inline', () => {
     const js = read('assets/js/site.js');
     expect(js).toContain('.sk_branding');

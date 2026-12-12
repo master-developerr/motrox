@@ -188,8 +188,10 @@ function RatingCard({ rating, count, onSave, busy }: { rating: number | null; co
   );
 }
 
-// One click to move the home page's Google reviews from SociableKIT to Trustindex (and back). It saves the choice and publishes,
-// so the website is rebuilt within a few minutes. Same rules as the Meta Pixel and Google Analytics screens: owners with two-factor only.
+// One click to move the home page's Google reviews between SociableKIT and Trustindex.
+//  * To Trustindex: the choice is saved and is live at once, with no publishing (the home page asks for it when it loads, and then never loads SociableKIT).
+//  * Back to SociableKIT: the choice is saved and published, so the website is rebuilt (about 3 minutes).
+// Owners with two-factor only, like the Meta Pixel and Google Analytics screens.
 function WidgetCard() {
   const [state, setState] = useState<'loading' | 'unavailable' | 'ready'>('loading');
   const [current, setCurrent] = useState<ReviewsWidget>('sociablekit');
@@ -217,13 +219,19 @@ function WidgetCard() {
       setBusy(false);
       return setError(widgetErrorMessage(saved.error.message, 'save'));
     }
+    if (next === 'trustindex') {
+      setMessage('Switched to Trustindex. It is live now: no publishing needed, and SociableKIT is no longer loaded, so it counts no views.');
+      setBusy(false);
+      await load();
+      return;
+    }
     const published = await supabase.rpc('publish_release', { p_note: `Reviews widget: ${WIDGET_NAMES[next]}` });
     if (published.error) {
       setBusy(false);
       await load();
       return setError(widgetErrorMessage(published.error.message, 'publish'));
     }
-    setMessage(`Switched to ${WIDGET_NAMES[next]} and published. The website is rebuilt in about 3 minutes; then the home page shows the ${WIDGET_NAMES[next]} reviews.`);
+    setMessage('Switched to SociableKIT and published. The website is rebuilt in about 3 minutes; until then the home page keeps showing Trustindex.');
     setBusy(false);
     await load();
   }
@@ -237,7 +245,7 @@ function WidgetCard() {
       <CardHeader>
         <CardTitle>Home page Google reviews widget</CardTitle>
         <CardDescription>
-          The home page shows your Google reviews with <b>{WIDGET_NAMES[current]}</b> right now. If it stops showing (for example when its free views run out), switch to <b>{WIDGET_NAMES[next]}</b> with one click, and back again the same way.
+          The home page shows your Google reviews with <b>{WIDGET_NAMES[current]}</b> right now. If SociableKIT stops showing (its free views run out), switch to Trustindex: it is live at once, needs no publishing and has no view limit. Switching back to SociableKIT publishes and rebuilds the website.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -252,9 +260,9 @@ function WidgetCard() {
             </div>
           </div>
         ) : (
-          <Button disabled={busy} onClick={() => (waiting ? setConfirm(true) : void switchNow())}>{busy ? 'Switching…' : `Switch to ${WIDGET_NAMES[next]}`}</Button>
+          <Button disabled={busy} onClick={() => (waiting && next === 'sociablekit' ? setConfirm(true) : void switchNow())}>{busy ? 'Switching…' : `Switch to ${WIDGET_NAMES[next]}`}</Button>
         )}
-        <p className="text-sm text-gunmetal">Both widgets show the same Google reviews, each in its own look. The change goes live after the website is rebuilt, about 3 minutes.</p>
+        <p className="text-sm text-gunmetal">Both widgets show the same Google reviews, each in its own look. When Trustindex is chosen, SociableKIT is never loaded, so it counts no views.</p>
       </CardContent>
     </Card>
   );
