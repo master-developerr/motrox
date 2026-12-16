@@ -15,6 +15,7 @@ function setup(over: Partial<Deps> = {}) {
     rateLimit: async () => true,
     captureRateLimit: async () => true,
     recordCapture: async () => ({ inserted: true, limited: false }),
+    recordTap: async () => true,
     checkDb: async () => true,
     getLatestRelease: async () => ({ version: 4, snapshot: SNAPSHOT, created_at: '2026-11-30T08:00:00Z' }),
     reportBuild,

@@ -256,3 +256,64 @@ export async function toCaptureRow(
   }
   return row;
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Contact taps: a tap on a phone (tel:) or WhatsApp button, logged by our own server (never a name or a number).
+// ---------------------------------------------------------------------------------------------------------
+
+export const tapInput = z.object({
+  kind: z.enum(['phone', 'whatsapp']),
+  location: optionalText(60),
+  page: optionalText(200),
+  attribution: attributionInput,
+});
+
+export type TapInput = z.infer<typeof tapInput>;
+
+/** The JSON shape passed to the database function record_tap(). */
+export interface TapRow {
+  kind: 'phone' | 'whatsapp';
+  location?: string;
+  page?: string;
+  device: 'mobile' | 'desktop';
+  landing_page?: string;
+  referrer?: string;
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_term?: string;
+  utm_content?: string;
+  gclid?: string;
+  gbraid?: string;
+  wbraid?: string;
+  fbclid?: string;
+  ip_address?: string;
+  country?: string;
+}
+
+/** `userAgent` is only used to tell a phone from a computer; it is never stored. */
+export function toTapRow(input: TapInput, meta: { ip?: string; country?: string; userAgent?: string }): TapRow {
+  const a = input.attribution ?? {};
+  const row: TapRow = { kind: input.kind, device: /mobi|android|iphone|ipad/i.test(meta.userAgent ?? '') ? 'mobile' : 'desktop' };
+  const optional: Partial<TapRow> = {
+    location: input.location,
+    page: input.page,
+    landing_page: a.landing_page,
+    referrer: a.referrer,
+    utm_source: a.utm_source,
+    utm_medium: a.utm_medium,
+    utm_campaign: a.utm_campaign,
+    utm_term: a.utm_term,
+    utm_content: a.utm_content,
+    gclid: a.gclid,
+    gbraid: a.gbraid,
+    wbraid: a.wbraid,
+    fbclid: a.fbclid,
+    ip_address: meta.ip?.slice(0, 64),
+    country: meta.country?.slice(0, 8),
+  };
+  for (const [k, v] of Object.entries(optional)) {
+    if (v !== undefined && v !== '') (row as unknown as Record<string, unknown>)[k] = v;
+  }
+  return row;
+}

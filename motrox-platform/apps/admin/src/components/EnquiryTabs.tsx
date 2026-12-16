@@ -1,7 +1,7 @@
 import { Link, NavLink } from 'react-router';
 import { cn } from '../lib/utils';
 
-// Two views of the same idea: enquiries that were sent, and entries people started but did not send.
+// Three views: enquiries that were sent, entries people started but did not send, and taps on the phone and WhatsApp buttons.
 const tab = ({ isActive }: { isActive: boolean }) =>
   cn(
     'rounded-full px-4 py-2 text-sm font-medium transition-colors',
@@ -18,6 +18,7 @@ export function EnquiryTabs({ owner = false, exportType, from, to }: { owner?: b
       <nav className="flex flex-wrap gap-2" aria-label="Enquiry views">
         <NavLink to="/leads" className={tab}>Sent enquiries</NavLink>
         <NavLink to="/unfinished" className={tab}>Unfinished entries</NavLink>
+        <NavLink to="/taps" className={tab}>Phone and WhatsApp taps</NavLink>
       </nav>
       {owner && exportType ? (
         <Link to={`/export?${qs.toString()}`} className="inline-flex items-center rounded-full border border-concrete bg-white px-4 py-2 text-sm font-medium hover:bg-paper">

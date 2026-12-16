@@ -91,3 +91,19 @@ export function dubaiRange(from?: string | null, to?: string | null): { gte?: st
 }
 
 export const PAGE_SIZE = 25;
+
+// Phone and WhatsApp taps (screen "Phone and WhatsApp taps").
+export const TAP_KIND_LABEL: Record<string, string> = { phone: 'Phone call', whatsapp: 'WhatsApp' };
+
+/** Where a tap's visitor came from: a Google ad click, else the campaign or source, else direct. */
+export function tapSource(r: { gclid?: string | null; gbraid?: string | null; wbraid?: string | null; utm_campaign?: string | null; utm_source?: string | null }): string {
+  if (r.gclid || r.gbraid || r.wbraid) return 'Google ad';
+  return r.utm_campaign || r.utm_source || 'Direct';
+}
+
+// One search box for IP address and page.
+export function buildTapSearchOr(raw: string): string | null {
+  const term = cleanTerm(raw);
+  if (!term) return null;
+  return [`ip_address.ilike.%${term}%`, `page.ilike.%${term}%`, `utm_campaign.ilike.%${term}%`].join(',');
+}

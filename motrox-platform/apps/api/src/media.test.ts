@@ -57,6 +57,7 @@ function setup(over: Partial<MediaDeps> = {}, withMedia = true) {
     rateLimit: async () => true,
     captureRateLimit: async () => true,
     recordCapture: async () => ({ inserted: true, limited: false }),
+    recordTap: async () => true,
     checkDb: async () => true,
     getLatestRelease: async () => null,
     reportBuild: async () => {},

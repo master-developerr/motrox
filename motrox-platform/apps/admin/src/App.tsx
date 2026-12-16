@@ -32,6 +32,7 @@ import { SiteSettings } from './pages/SiteSettings';
 import { SetPassword } from './pages/SetPassword';
 import { System } from './pages/System';
 import { Team } from './pages/Team';
+import { Taps } from './pages/Taps';
 import { Unfinished } from './pages/Unfinished';
 
 export default function App() {
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="/leads" element={<Leads />} />
           <Route path="/leads/:id" element={<LeadDetail />} />
           <Route path="/unfinished" element={<Unfinished />} />
+          <Route path="/taps" element={<Taps />} />
           <Route path="/activity" element={<Activity />} />
           <Route path="/content" element={<Content />} />
           <Route path="/content/site" element={<SiteSettings />} />

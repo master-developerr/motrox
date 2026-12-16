@@ -88,6 +88,7 @@ function setup() {
       caps.push(row);
       return { inserted: true, limited: false };
     },
+    recordTap: async () => true,
     checkDb: async () => true,
     log: () => {},
     dbTimeoutMs: 500,
