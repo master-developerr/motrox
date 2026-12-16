@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SENT_HEADERS, UNFINISHED_HEADERS, dubaiTime, isSheetsUrl, runSheetsSync, sentCells, unfinishedCells, type PendingRow, type SheetKind, type SheetsDeps } from './sheets';
+import { cleanSecret, SENT_HEADERS, UNFINISHED_HEADERS, dubaiTime, isSheetsUrl, runSheetsSync, sentCells, unfinishedCells, type PendingRow, type SheetKind, type SheetsDeps } from './sheets';
 
 const URL_OK = 'https://script.google.com/macros/s/AKfycbxExampleExampleExample123/exec';
 const lead = (id: number, over: Record<string, unknown> = {}): PendingRow => ({
@@ -34,6 +34,24 @@ function setup(over: Partial<SheetsDeps> = {}, queue: Partial<Record<SheetKind, 
   return { deps, fetchMock, advance, failed, logs };
 }
 const sentBody = (m: ReturnType<typeof vi.fn>, n = 0) => JSON.parse((m.mock.calls[n]![1] as RequestInit).body as string);
+
+describe('sheet sync: a pasted secret with stray characters', () => {
+  it('removes spaces, new lines and quotes around the address and the password before using them', async () => {
+    expect(cleanSecret(' \r\n"abc"\n')).toBe('abc');
+    expect(cleanSecret(undefined)).toBeUndefined();
+    const s = setup({ url: URL_OK + '\r\n', token: ' secret-token\n' }, { leads: [[lead(1)]] });
+    expect((await runSheetsSync(s.deps)).pushed).toBe(1);
+    const [url] = s.fetchMock.mock.calls[0]!;
+    expect(url).toBe(URL_OK);
+    expect(sentBody(s.fetchMock).token).toBe('secret-token');
+  });
+
+  it('still refuses an address that is wrong once cleaned', async () => {
+    const s = setup({ url: ' https://evil.example/exec \n' }, { leads: [[lead(1)]] });
+    expect((await runSheetsSync(s.deps)).failed).toBe(true);
+    expect(s.fetchMock).not.toHaveBeenCalled();
+  });
+});
 
 describe('sheet sync: when it does nothing', () => {
   it('does nothing and touches nothing until both the address and the secret are set', async () => {
