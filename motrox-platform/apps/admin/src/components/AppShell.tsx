@@ -48,7 +48,7 @@ export function AppShell({ identity, children }: { identity: Identity; children:
             </div>
             <nav className="flex items-center gap-1 overflow-x-auto" aria-label="Main">
               <NavLink to="/" end className={link}>Dashboard</NavLink>
-              <NavLink to="/leads" className={() => link({ isActive: pathname.startsWith('/leads') || pathname.startsWith('/unfinished') })}>Enquiries</NavLink>
+              <NavLink to="/leads" className={() => link({ isActive: pathname.startsWith('/leads') || pathname.startsWith('/unfinished') || pathname.startsWith('/taps') })}>Enquiries</NavLink>
               {isOwner ? (
                 <NavLink to="/requests" className={link}>
                   Requests

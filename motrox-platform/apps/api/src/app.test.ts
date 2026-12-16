@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CaptureRow, LeadRow } from '@motrox/shared';
+import type { CaptureRow, LeadRow, TapRow } from '@motrox/shared';
 import { createApp, pageUrl, type Deps, type LogEvent } from './app';
 import type { MetaLeadEvent } from './meta';
 
@@ -16,6 +16,7 @@ function setup(over: Partial<Deps> = {}) {
     return { reference: row.client_reference, inserted: true };
   });
   const recordCapture = vi.fn(async (_row: CaptureRow) => ({ inserted: true, limited: false }));
+  const recordTap = vi.fn(async (_row: TapRow) => true);
   const deps: Deps = {
     allowedOrigins: [ORIGIN],
     getLatestRelease: async () => null,
@@ -25,12 +26,13 @@ function setup(over: Partial<Deps> = {}) {
     rateLimit: async () => true,
     captureRateLimit: async () => true,
     recordCapture,
+    recordTap,
     checkDb: async () => true,
     log: (e) => logs.push(e),
     dbTimeoutMs: 50,
     ...over,
   };
-  return { app: createApp(deps), createLead, recordCapture, logs, stored };
+  return { app: createApp(deps), createLead, recordCapture, recordTap, logs, stored };
 }
 
 const body = (over: Record<string, unknown> = {}) =>
@@ -447,6 +449,54 @@ describe('Meta Conversions API from an enquiry', () => {
     await send(app, bodyWith());
     const text = JSON.stringify(logs);
     for (const bad of ['John', 'sara@', '501234567', 'fb.1.', 'offer']) expect(text, bad).not.toContain(bad);
+  });
+});
+
+const TAP = (app: ReturnType<typeof createApp>, b: Record<string, unknown>, headers: Record<string, string> = {}) =>
+  app.request('/api/v1/taps', {
+    method: 'POST',
+    body: JSON.stringify(b),
+    headers: { Origin: ORIGIN, 'Content-Type': 'text/plain;charset=UTF-8', ...headers },
+  });
+
+describe('POST /api/v1/taps (phone and WhatsApp taps)', () => {
+  it('stores a phone tap with the visitor IP, country and device', async () => {
+    const { app, recordTap } = setup();
+    const res = await TAP(
+      app,
+      { kind: 'phone', location: 'mobile_bar', page: 'index.html', attribution: { gclid: 'abc', utm_campaign: 'c1' } },
+      { 'CF-Connecting-IP': '203.0.113.7', 'CF-IPCountry': 'AE', 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) Mobile Safari' },
+    );
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ ok: true, stored: 'tap' });
+    expect(recordTap.mock.calls[0]![0]).toMatchObject({
+      kind: 'phone', location: 'mobile_bar', page: 'index.html', device: 'mobile', gclid: 'abc', utm_campaign: 'c1',
+      ip_address: '203.0.113.7', country: 'AE',
+    });
+  });
+
+  it('answers 200 when the database says it was a repeat or over the limit', async () => {
+    const { app } = setup({ recordTap: async () => false });
+    const res = await TAP(app, { kind: 'whatsapp' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, stored: 'ignored' });
+  });
+
+  it('refuses a stranger origin, a bad kind and broken JSON, and stores nothing', async () => {
+    const { app, recordTap } = setup();
+    expect((await TAP(app, { kind: 'phone' }, { Origin: 'https://evil.example' })).status).toBe(403);
+    expect((await app.request('/api/v1/taps', { method: 'POST', body: JSON.stringify({ kind: 'phone' }) })).status).toBe(403);
+    expect((await TAP(app, { kind: 'email' })).status).toBe(422);
+    expect((await app.request('/api/v1/taps', { method: 'POST', body: '{nope', headers: { Origin: ORIGIN } })).status).toBe(400);
+    expect(recordTap).not.toHaveBeenCalled();
+  });
+
+  it('is rate limited, and a database failure is a plain 503 with no details', async () => {
+    expect((await TAP(setup({ captureRateLimit: async () => false }).app, { kind: 'phone' })).status).toBe(429);
+    const { app } = setup({ recordTap: async () => { throw new Error('secret table detail'); } });
+    const res = await TAP(app, { kind: 'phone' });
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(await res.json())).not.toContain('secret');
   });
 });
 

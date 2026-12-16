@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import type { CaptureRow, LeadRow } from '@motrox/shared';
+import type { CaptureRow, LeadRow, TapRow } from '@motrox/shared';
 import { createApp, type Deps } from './app';
 import { runDeploy } from './deploy';
 import { runKeepAlive } from './keepalive';
@@ -77,6 +77,12 @@ function buildDeps(env: Env): Deps {
       if (error) throw new Error(error.code ?? 'db_error');
       const first = Array.isArray(data) ? data[0] : data;
       return { inserted: !!first?.out_inserted, limited: !!first?.out_limited };
+    },
+
+    async recordTap(row: TapRow) {
+      const { data, error } = await db.rpc('record_tap', { p: row });
+      if (error) throw new Error(error.code ?? 'db_error');
+      return data === true;
     },
 
     async checkDb() {

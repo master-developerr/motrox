@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSearchOr, buildSourceOr, cleanTerm, dubaiRange, fmtDubai, whatsappNumber, buildCaptureSearchOr, timeAgo, isOfferPage } from './format';
+import { buildSearchOr, buildSourceOr, cleanTerm, dubaiRange, fmtDubai, whatsappNumber, buildCaptureSearchOr, timeAgo, isOfferPage, tapSource, buildTapSearchOr } from './format';
 
 describe('search', () => {
   it('searches name, email and reference for a plain word', () => {
@@ -119,5 +119,21 @@ describe('isOfferPage', () => {
     expect(isOfferPage('index.html')).toBe(false);
     expect(isOfferPage('services/offer-x.html')).toBe(false);
     expect(isOfferPage(null)).toBe(false);
+  });
+});
+
+describe('phone and WhatsApp taps', () => {
+  it('says Google ad for any Google click id, otherwise the campaign, the source or Direct', () => {
+    expect(tapSource({ gclid: 'abc' })).toBe('Google ad');
+    expect(tapSource({ wbraid: 'abc', utm_campaign: 'c1' })).toBe('Google ad');
+    expect(tapSource({ utm_campaign: 'spring', utm_source: 'meta' })).toBe('spring');
+    expect(tapSource({ utm_source: 'meta' })).toBe('meta');
+    expect(tapSource({})).toBe('Direct');
+  });
+
+  it('searches IP address, page and campaign, and strips characters that could break the filter', () => {
+    expect(buildTapSearchOr('203.0.113')).toBe('ip_address.ilike.%203.0.113%,page.ilike.%203.0.113%,utm_campaign.ilike.%203.0.113%');
+    expect(buildTapSearchOr('a,b)')).not.toMatch(/[,)](?!ip_address|page|utm)/);
+    expect(buildTapSearchOr('   ')).toBeNull();
   });
 });

@@ -70,6 +70,27 @@
     return m && m[1] !== 'index' ? m[1] : '';
   }
 
+  /* Our own count of phone and WhatsApp taps (first-party, no cookies): the tap is reported to our server, which adds the visitor's IP address
+     and country, so the numbers Google Ads shows can be checked against our database (Admin, Enquiries, Phone and WhatsApp taps).
+     It runs on the real address only, whatever the cookie choice, and it never changes what the tap does. */
+  (function () {
+    var API = (w.MOTROX_CONFIG && w.MOTROX_CONFIG.apiBase) || '';
+    if (!API || !listed(CFG.hosts)) return;
+    function attr() { try { return JSON.parse(w.sessionStorage.getItem('motrox_attribution') || '{}') || {}; } catch (e) { return {}; } }
+    function pagePath() { var p = loc.pathname.replace(/^\//, ''); if (!p || p.slice(-1) === '/') p += 'index.html'; return p.slice(0, 200); }
+    d.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a');
+      if (!a || a.id === 'bkSend' || a.id === 'waSend' || a.closest('.form-status')) return;
+      var href = a.getAttribute('href') || '', kind = '';
+      if (/^tel:/i.test(href)) kind = 'phone';
+      else if (a.hasAttribute('data-wa') || /^https:\/\/wa\.me\//.test(href)) kind = 'whatsapp';
+      if (!kind) return;
+      try {
+        w.fetch(API + '/taps', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify({ kind: kind, location: where(a), page: pagePath(), attribution: attr() }) }).catch(function () {});
+      } catch (err) {}
+    }, true);
+  })();
+
   if (!useGtm && !usePh && !useCl && !useMeta && !useGa) { w.mxTrack = function () {}; w.mxAdsDenied = function () { return false; }; w.mxMeta = function () { return {}; }; return; }
 
   /* ---------- consent: remembered for 12 months; Global Privacy Control counts as "no" ---------- */

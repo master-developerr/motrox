@@ -4,10 +4,13 @@ import {
   captureQualifies,
   leadInput,
   referenceFromKey,
+  tapInput,
   toCaptureRow,
   toLeadRow,
+  toTapRow,
   type CaptureRow,
   type LeadRow,
+  type TapRow,
 } from '@motrox/shared';
 import { registerContentRoutes, type ContentDeps } from './content';
 import { registerMediaRoutes, type MediaDeps } from './media';
@@ -31,6 +34,8 @@ export interface Deps extends ContentDeps {
   meta?: { lead(event: MetaLeadEvent): Promise<unknown> };
   /** Calls the database function record_capture(). Throws on database failure. */
   recordCapture(row: CaptureRow): Promise<{ inserted: boolean; limited: boolean }>;
+  /** Calls the database function record_tap(). Returns true when a row was added (false = a repeat or over the hourly limit). Throws on database failure. */
+  recordTap(row: TapRow): Promise<boolean>;
   /** A real one-row database read. */
   checkDb(): Promise<boolean>;
   /** Log sink. Receives request id, route, outcome and latency only. Never personal data. */
@@ -258,6 +263,41 @@ export function createApp(deps: Deps) {
       if (res.limited) return fail(c, 429, 'rate_limited');
       c.set('outcome', res.inserted ? 'capture_created' : 'capture_updated');
       return c.json({ ok: true, stored: 'capture' }, res.inserted ? 201 : 200, NO_STORE);
+    } catch (e) {
+      return fail(c, 503, e instanceof Timeout ? 'db_timeout' : 'db_error', { message: 'temporarily_unavailable' });
+    }
+  });
+
+  // Contact taps: the website reports a tap on a phone or WhatsApp button, so our own database can count them.
+  // Best effort and silent for the visitor: it never blocks or delays the call or the WhatsApp hand-off.
+  app.post('/api/v1/taps', async (c) => {
+    const origin = c.req.header('Origin');
+    if (!origin || !deps.allowedOrigins.includes(origin)) return fail(c, 403, 'origin_not_allowed');
+    if (Number(c.req.header('Content-Length') ?? 0) > MAX_BODY_BYTES) return fail(c, 413, 'payload_too_large');
+
+    const ip = c.req.header('CF-Connecting-IP') ?? undefined;
+    if (!(await deps.captureRateLimit(ip ?? 'unknown'))) return fail(c, 429, 'rate_limited');
+
+    const text = await c.req.text();
+    if (text.length > MAX_BODY_BYTES) return fail(c, 413, 'payload_too_large');
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return fail(c, 400, 'invalid_json');
+    }
+    const parsed = tapInput.safeParse(json);
+    if (!parsed.success) return fail(c, 422, 'validation_failed', { fields: ['kind'] });
+
+    try {
+      const row = toTapRow(parsed.data, {
+        ip,
+        country: c.req.header('CF-IPCountry') ?? undefined,
+        userAgent: c.req.header('User-Agent') ?? undefined,
+      });
+      const added = await withTimeout(deps.recordTap(row), deps.dbTimeoutMs ?? 5000);
+      c.set('outcome', added ? 'tap_created' : 'tap_ignored');
+      return c.json({ ok: true, stored: added ? 'tap' : 'ignored' }, added ? 201 : 200, NO_STORE);
     } catch (e) {
       return fail(c, 503, e instanceof Timeout ? 'db_timeout' : 'db_error', { message: 'temporarily_unavailable' });
     }
