@@ -40,6 +40,9 @@ export const UNFINISHED_HEADERS = [
 ];
 
 const SCRIPT_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{10,200}\/exec$/;
+/** A pasted secret often carries a stray space, new line or quote; they are removed before use. */
+export const cleanSecret = (v: string | undefined): string | undefined => v?.trim().replace(/^["']+|["']+$/g, '').trim();
+
 export const isSheetsUrl = (u: string | undefined): u is string => !!u && SCRIPT_URL.test(u);
 
 const BATCH = 100;
@@ -94,8 +97,10 @@ async function push(deps: SheetsDeps, url: string, token: string, payload: Recor
 }
 
 export async function runSheetsSync(deps: SheetsDeps): Promise<{ configured: boolean; pushed: number; failed: boolean }> {
-  if (!deps.url || !deps.token) return { configured: false, pushed: 0, failed: false };
-  if (!isSheetsUrl(deps.url)) {
+  const url = cleanSecret(deps.url);
+  const token = cleanSecret(deps.token);
+  if (!url || !token) return { configured: false, pushed: 0, failed: false };
+  if (!isSheetsUrl(url)) {
     deps.log({ job: 'sheets_sync', result: 'bad_url' });
     return { configured: false, pushed: 0, failed: true };
   }
@@ -122,7 +127,7 @@ export async function runSheetsSync(deps: SheetsDeps): Promise<{ configured: boo
               rows: rows.filter((r) => !r.sent).map((r) => unfinishedCells(r.row)),
               remove: rows.filter((r) => r.sent).map((r) => text(r.row.reference)),
             };
-      const problem = await push(deps, deps.url, deps.token, payload);
+      const problem = await push(deps, url, token, payload);
       const last = rows[rows.length - 1]!;
       if (problem) {
         failed = true;
