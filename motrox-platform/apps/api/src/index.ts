@@ -5,6 +5,7 @@ import { runDeploy } from './deploy';
 import { runKeepAlive } from './keepalive';
 import { sendLead, type MetaConfig } from './meta';
 import { runMaintenance } from './maintenance';
+import { runSheetsSync, type PendingRow, type SheetKind } from './sheets';
 import { deliverBatch, type ClaimedDelivery } from './webhooks';
 
 export interface Env {
@@ -20,6 +21,8 @@ export interface Env {
   ADMIN_ORIGINS?: string; // comma-separated exact origins of the admin, allowed to upload to the media library
   CF_VERSION_METADATA?: { id: string }; // the running Worker version, recorded for the System screen (Phase 17)
   MEDIA?: R2Bucket; // private R2 bucket for uploaded photos and videos (Phase 13)
+  SHEETS_WEBHOOK_URL?: string; // Worker secret: address of the Google Apps Script that keeps the Google Sheet copy up to date. Without it (and the token) the copy is off
+  SHEETS_WEBHOOK_TOKEN?: string; // Worker secret: the shared password the Apps Script checks (also stored in the script's own settings)
   META_CAPI_TOKEN?: string; // Worker secret: Meta Conversions API access token. Without it the pixel's server-side copy is not sent (the admin says so)
   CONTENT_BUILD_TOKEN?: string; // Worker secret: lets the website build report back; the same value is a GitHub Actions secret
   ALLOWED_ORIGINS: string; // comma-separated exact origins
@@ -214,6 +217,29 @@ export default {
             await db.rpc('set_release_deploy', { p_version: version, p_state: 'failed', p_message: message });
           },
           github: { repo: env.GITHUB_REPO, token: env.GITHUB_DISPATCH_TOKEN, workflow: env.GITHUB_DEPLOY_WORKFLOW, ref: env.GITHUB_DEPLOY_REF },
+          fetch: (url, init) => fetch(url, init),
+          log: (e) => console.log(JSON.stringify(e)),
+        }),
+      );
+      // F-218: copy changed enquiries and unfinished entries to the Google Sheet (does nothing until the sheet's address and secret are set)
+      ctx.waitUntil(
+        runSheetsSync({
+          url: env.SHEETS_WEBHOOK_URL,
+          token: env.SHEETS_WEBHOOK_TOKEN,
+          async pending(kind: SheetKind, limit: number) {
+            const { data, error } = await db.rpc('sheet_sync_pending', { p_kind: kind, p_limit: limit });
+            if (error) throw new Error(error.code ?? 'db_error');
+            return ((data ?? []) as { out_id: number; out_changed_at: string; out_sent: boolean; out_row: Record<string, unknown> }[]).map(
+              (r): PendingRow => ({ id: Number(r.out_id), changedAt: r.out_changed_at, sent: !!r.out_sent, row: r.out_row }),
+            );
+          },
+          async advance(kind, changedAt, id, pushed) {
+            const { error } = await db.rpc('sheet_sync_advance', { p_kind: kind, p_at: changedAt, p_id: id, p_pushed: pushed });
+            if (error) throw new Error(error.code ?? 'db_error');
+          },
+          async failed(kind, code) {
+            await db.rpc('sheet_sync_failed', { p_kind: kind, p_error: code });
+          },
           fetch: (url, init) => fetch(url, init),
           log: (e) => console.log(JSON.stringify(e)),
         }),
